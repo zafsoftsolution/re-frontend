@@ -157,7 +157,7 @@ export default function ProductsTable() {
         page,
       })
       .then(
-        (d) => !cancelled && setResult({ key: k, data: d as PaginatedResponse<ProductRow> }),
+        (d) => !cancelled && setResult({ key: k, data: d as unknown as PaginatedResponse<ProductRow> }),
         (e: Error) => !cancelled && setResult({ key: k, error: e.message }),
       );
     return () => {

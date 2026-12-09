@@ -58,6 +58,13 @@ import {
   type SelectOption,
 } from "@/lib/admin/product-form";
 import { cn } from "@/lib/utils";
+import {
+  defaultUnitCost,
+  defaultVariant,
+  normalizeAdminProduct,
+  productIdentLine,
+  type AdminProductRow,
+} from "@/lib/admin/products";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types
@@ -70,17 +77,14 @@ interface WarehouseLite {
   is_default?: boolean;
 }
 
-interface ProductLite {
-  id: string;
-  name: string;
-  sku: string;
-  price: number | string;
-  cost_price?: number | string;
-  images: string[];
-  colors: Array<{ name: string; hex: string }>;
-  sizes: Array<{ label: string }>;
-  total_stock?: number;
-}
+/**
+ * Spare parts have no colour/size variants: the API no longer sends
+ * `colors` / `sizes` (fashion-era fields), and `images` may be absent.
+ * `normalizeAdminProduct` (also applied by `djangoAdmin.products.list`)
+ * guarantees arrays before the page touches them.
+ */
+type ProductLite = AdminProductRow;
+const normalizeProduct = normalizeAdminProduct;
 
 type DraftLine = {
   /** Stable React key. */
@@ -89,6 +93,7 @@ type DraftLine = {
   product: string | null;
   product_name: string;
   sku: string;
+  part_number?: string;
   color: string;
   size: string;
   ordered_quantity: number;
@@ -106,16 +111,19 @@ function rid(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-function lineFromProduct(p: ProductLite): DraftLine {
+function lineFromProduct(raw: ProductLite): DraftLine {
+  const p = normalizeProduct(raw);
+  const { color, size } = defaultVariant(p);
   return {
     key: rid(),
     product: p.id,
     product_name: p.name,
     sku: p.sku,
-    color: p.colors[0]?.name ?? "",
-    size: p.sizes[0]?.label ?? "",
+    part_number: p.part_number,
+    color,
+    size,
     ordered_quantity: 1,
-    unit_cost: String(p.cost_price ?? p.price ?? 0),
+    unit_cost: defaultUnitCost(p),
     discount_pct: "0",
     tax_pct: "0",
     notes: "",
@@ -172,7 +180,7 @@ function ProductQuickSearch({
           ordering: "-updated_at",
         });
         if (!cancelled) {
-          setResults(data.results as unknown as ProductLite[]);
+          setResults(data.results.map(normalizeProduct));
           setHighlighted(0);
         }
       } catch {
@@ -236,7 +244,7 @@ function ProductQuickSearch({
           onFocus={handleFocus}
           onBlur={handleBlur}
           onKeyDown={onKeyDown}
-          placeholder="Scan or search products — name, SKU, brand…   (↵ to add)"
+          placeholder="Scan or search parts — name, part number, SKU…   (↵ to add)"
           className="flex-1 outline-none bg-transparent text-base placeholder:text-ink/40"
         />
         {loading && <Loader2 size={14} className="animate-spin text-ink/45" />}
@@ -269,8 +277,8 @@ function ProductQuickSearch({
           {results && results.length > 0 && (
             <ul className="max-h-[420px] overflow-y-auto">
               {results.map((p, i) => {
-                const stock = p.total_stock ?? 0;
-                const cost = Number(p.cost_price ?? p.price ?? 0);
+                const stock = p.total_stock;
+                const cost = Number(defaultUnitCost(p));
                 const variants = [
                   p.colors.length
                     ? `${p.colors.length} color${p.colors.length === 1 ? "" : "s"}`
@@ -309,7 +317,7 @@ function ProductQuickSearch({
                       <div className="min-w-0 flex-1">
                         <p className="font-medium text-navy truncate">{p.name}</p>
                         <p className="text-[11px] text-ink/55 tabular truncate">
-                          {p.sku}
+                          {productIdentLine(p)}
                           {variants && (
                             <span className="text-ink/35"> · {variants}</span>
                           )}
@@ -465,10 +473,10 @@ export default function NewPurchaseOrderPage() {
   }
 
   // Add via product picker — auto-merge same product+variant.
-  const addProduct = useCallback((p: ProductLite) => {
+  const addProduct = useCallback((raw: ProductLite) => {
+    const p = normalizeProduct(raw);
     setLines((prev) => {
-      const color = p.colors[0]?.name ?? "";
-      const size = p.sizes[0]?.label ?? "";
+      const { color, size } = defaultVariant(p);
       const existing = prev.findIndex(
         (l) => l.product === p.id && l.color === color && l.size === size,
       );
@@ -492,6 +500,16 @@ export default function NewPurchaseOrderPage() {
   function removeLine(key: string) {
     setLines((prev) => prev.filter((l) => l.key !== key));
   }
+
+  // Spare parts have no colour/size variants — only show those columns when
+  // some line actually carries one (legacy apparel product or a typed value).
+  const showVariants = lines.some(
+    (l) =>
+      l.colorOptions.length > 0 ||
+      l.sizeOptions.length > 0 ||
+      !!l.color ||
+      !!l.size,
+  );
 
   // Live totals.
   const totals = useMemo(() => {
@@ -765,7 +783,7 @@ export default function NewPurchaseOrderPage() {
 
           {/* Document header — compact horizontal strip */}
           <section className="bg-white border border-[var(--jmn-line)] rounded-lg p-4">
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-3 2xl:grid-cols-6 gap-3">
               <Field label="Supplier" required>
                 <select
                   value={supplierId}
@@ -897,7 +915,7 @@ export default function NewPurchaseOrderPage() {
               <ProductQuickSearch onPick={addProduct} inputRef={searchInputRef} />
               <div className="mt-2 flex items-center justify-between gap-3 flex-wrap">
                 <p className="text-[11px] text-ink/45">
-                  Tip — scan or type to add. Same product+variant is auto-merged.
+                  Tip — scan or type a part number to add. Scanning the same part again bumps its qty.
                 </p>
                 <div className="flex items-center gap-3">
                   <button
@@ -950,28 +968,32 @@ export default function NewPurchaseOrderPage() {
                 <table className="w-full text-sm">
                   <thead className="bg-[#FAFAFA] text-[10px] tracking-[0.18em] uppercase text-ink/55">
                     <tr>
-                      <th className="text-left font-medium pl-4 pr-2 py-2.5 w-[28%]">
+                      <th className="text-left font-medium pl-4 pr-2 py-2.5 min-w-[220px]">
                         Item
                       </th>
-                      <th className="text-left font-medium px-2 py-2.5 w-[12%]">
-                        Color
-                      </th>
-                      <th className="text-left font-medium px-2 py-2.5 w-[10%]">
-                        Size
-                      </th>
-                      <th className="text-right font-medium px-2 py-2.5 w-[8%]">
+                      {showVariants && (
+                        <>
+                          <th className="text-left font-medium px-2 py-2.5 min-w-[110px]">
+                            Color
+                          </th>
+                          <th className="text-left font-medium px-2 py-2.5 min-w-[90px]">
+                            Size
+                          </th>
+                        </>
+                      )}
+                      <th className="text-right font-medium px-2 py-2.5 w-[120px] min-w-[120px]">
                         Qty
                       </th>
-                      <th className="text-right font-medium px-2 py-2.5 w-[12%]">
+                      <th className="text-right font-medium px-2 py-2.5 min-w-[110px]">
                         Cost
                       </th>
-                      <th className="text-right font-medium px-2 py-2.5 w-[8%]">
+                      <th className="text-right font-medium px-2 py-2.5 min-w-[76px]">
                         Disc %
                       </th>
-                      <th className="text-right font-medium px-2 py-2.5 w-[8%]">
+                      <th className="text-right font-medium px-2 py-2.5 min-w-[76px]">
                         Tax %
                       </th>
-                      <th className="text-right font-medium px-2 py-2.5 w-[12%]">
+                      <th className="text-right font-medium px-2 py-2.5 min-w-[130px]">
                         Total
                       </th>
                       <th className="px-2 py-2.5 w-[40px]" />
@@ -983,6 +1005,7 @@ export default function NewPurchaseOrderPage() {
                         key={line.key}
                         line={line}
                         currency={currency}
+                        showVariants={showVariants}
                         onChange={(patch) => setLine(line.key, patch)}
                         onRemove={() => removeLine(line.key)}
                       />
@@ -1410,27 +1433,11 @@ function CreateProductModal({
 
   async function handleSubmit(payload: Record<string, unknown>) {
     const created = (await djangoAdmin.products.create(payload)) as unknown as {
-      id: string;
-      slug: string;
-      sku: string;
       name: string;
-      price: number | string;
-      cost_price: number | string | null;
-      images?: string[];
-      colors?: Array<{ name: string; hex: string }>;
-      sizes?: Array<{ label: string }>;
     };
-
-    const productLite: ProductLite = {
-      id: created.id,
-      name: created.name,
-      sku: created.sku,
-      price: created.price,
-      cost_price: created.cost_price ?? undefined,
-      images: created.images ?? [],
-      colors: created.colors ?? [],
-      sizes: created.sizes ?? [],
-    };
+    // The write serializer echoes the model fields (part_number, cost_price,
+    // images…); normalise so variant arrays exist even though parts have none.
+    const productLite = normalizeProduct(created);
 
     toast.success("Added to PO", `“${created.name}” is now on this purchase order.`);
     onCreated(productLite);
@@ -1520,11 +1527,13 @@ function QtyStepper({
 function LineRow({
   line,
   currency,
+  showVariants,
   onChange,
   onRemove,
 }: {
   line: DraftLine;
   currency: string;
+  showVariants: boolean;
   onChange: (patch: Partial<DraftLine>) => void;
   onRemove: () => void;
 }) {
@@ -1575,13 +1584,15 @@ function LineRow({
               />
             ) : (
               <p className="text-[11px] text-ink/45 tabular truncate leading-tight">
-                {line.sku}
+                {productIdentLine({ part_number: line.part_number ?? "", sku: line.sku })}
               </p>
             )}
           </div>
         </div>
       </td>
 
+      {showVariants && (
+        <>
       {/* Color */}
       <td className="px-2 py-2 align-middle">
         {line.colorOptions.length > 0 ? (
@@ -1631,6 +1642,8 @@ function LineRow({
           />
         )}
       </td>
+        </>
+      )}
 
       {/* Qty — −/+ stepper, typing still works in the middle. */}
       <td className="px-2 py-2 align-middle">
@@ -1682,7 +1695,7 @@ function LineRow({
       </td>
 
       {/* Total */}
-      <td className="px-2 py-2 align-middle text-right tabular font-medium text-navy">
+      <td className="px-2 py-2 align-middle text-right tabular font-medium text-navy whitespace-nowrap">
         {currency} {lineTotal.toFixed(2)}
       </td>
 
@@ -1716,15 +1729,18 @@ function Field({
   full?: boolean;
   children: React.ReactNode;
 }) {
+  // A wrapping <label> ties the caption to its control (it used to be a
+  // sibling, so every header / totals input was unlabelled for screen
+  // readers and `getByLabel`).
   return (
-    <div className={cn(full && "md:col-span-2")}>
-      <label className="text-[10px] tracking-[0.18em] uppercase text-ink/55 mb-1 block">
+    <label className={cn("block", full && "md:col-span-2")}>
+      <span className="text-[10px] tracking-[0.18em] uppercase text-ink/55 mb-1 block">
         {label}
         {required && <span className="text-rose-600 ml-1">*</span>}
-      </label>
+      </span>
       {children}
-      {hint && <p className="mt-1 text-[10px] text-ink/45">{hint}</p>}
-    </div>
+      {hint && <span className="mt-1 text-[10px] text-ink/45 block">{hint}</span>}
+    </label>
   );
 }
 

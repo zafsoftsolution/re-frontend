@@ -6,11 +6,14 @@ import { djangoAdmin, type PaginatedResponse } from "@/lib/django-admin";
 import { useToast } from "@/context/FeedbackContext";
 import PageHeader from "@/components/admin/PageHeader";
 import DataTable, { type Column } from "@/components/admin/DataTable";
+import { variantLabel } from "@/lib/admin/products";
 
 interface StockLevel {
   id: string;
   product: string;
   product_name: string;
+  product_sku?: string;
+  part_number?: string;
   color: string;
   size: string;
   warehouse: string;
@@ -57,7 +60,9 @@ export default function AdminStock() {
         <div className="min-w-0">
           <p className="font-medium text-navy truncate">{s.product_name}</p>
           <p className="text-[11px] text-ink/45 tabular">
-            {s.color} · {s.size}
+            {[s.part_number || s.product_sku, variantLabel(s.color, s.size)]
+              .filter(Boolean)
+              .join(" · ") || "—"}
           </p>
         </div>
       ),
@@ -179,7 +184,9 @@ export default function AdminStock() {
         columns={columns}
         rowKey={(s) => s.id}
         searchPlaceholder="Search product, color, size, warehouse…"
-        searchAccessor={(s) => `${s.product_name} ${s.color} ${s.size} ${s.warehouse_code}`}
+        searchAccessor={(s) =>
+          `${s.product_name} ${s.part_number ?? ""} ${s.product_sku ?? ""} ${s.color} ${s.size} ${s.warehouse_code}`
+        }
         pageSize={20}
         emptyTitle="No stock records yet."
         onRowClick={setEditing}
@@ -253,7 +260,9 @@ function StockEditDrawer({
           </p>
           <h2 className="font-display text-2xl text-navy">{row.product_name}</h2>
           <p className="text-xs text-ink/55 mt-1">
-            {row.color} · {row.size} · {row.warehouse_code}
+            {[row.part_number || row.product_sku, variantLabel(row.color, row.size), row.warehouse_code]
+              .filter(Boolean)
+              .join(" · ")}
           </p>
         </header>
 

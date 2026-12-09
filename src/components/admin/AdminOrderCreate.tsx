@@ -17,18 +17,16 @@ import {
   type PaginatedResponse,
 } from "@/lib/django-admin";
 import { formatPrice } from "@/lib/utils";
+import {
+  defaultVariant,
+  hasVariants,
+  normalizeAdminProduct,
+  productIdentLine,
+  type AdminProductRow,
+} from "@/lib/admin/products";
 
-interface AdminProduct {
-  id: string;
-  sku: string;
-  name: string;
-  slug: string;
-  price: string | number;
-  currency: string;
-  images: string[];
-  colors: Array<{ name: string; hex: string }>;
-  sizes: Array<{ label: string }>;
-}
+/** Spare parts: no colour/size variants (arrays are always present, empty). */
+type AdminProduct = AdminProductRow;
 
 interface OrderLine {
   product: AdminProduct;
@@ -64,14 +62,16 @@ const EMPTY_ADDRESS: AddressDraft = {
   phone: "",
 };
 
+// Values are the backend PaymentMethod choices; labels fit an in-store /
+// phone sale in Bangladesh ("cod" doubles as a cash-in-hand sale).
 const PAYMENT_METHODS = [
-  { value: "card", label: "Card" },
-  { value: "paypal", label: "PayPal" },
-  { value: "apple_pay", label: "Apple Pay" },
-  { value: "google_pay", label: "Google Pay" },
+  { value: "cod", label: "Cash / cash on delivery" },
   { value: "bank_transfer", label: "Bank transfer" },
-  { value: "cod", label: "Cash on delivery" },
+  { value: "card", label: "Card" },
 ];
+
+/** Mirrors AdminOrderItemSerializer.quantity max_value. */
+const MAX_LINE_QTY = 9999;
 
 const PAYMENT_STATUSES = [
   { value: "pending", label: "Pending" },
@@ -140,9 +140,7 @@ export default function AdminOrderCreate({
           search: productQuery,
           status: "active",
         } as Parameters<typeof djangoAdmin.products.list>[0]);
-        const items =
-          (data as PaginatedResponse<AdminProduct>).results ??
-          (data as unknown as AdminProduct[]);
+        const items = (data.results ?? []).map(normalizeAdminProduct);
         if (!cancelled) setProductResults({ q: productQuery, items: items.slice(0, 8) });
       } catch {
         if (!cancelled) setProductResults({ q: productQuery, items: [] });
@@ -154,13 +152,21 @@ export default function AdminOrderCreate({
     };
   }, [productQuery]);
 
-  function addLine(product: AdminProduct) {
-    const color = product.colors?.[0]?.name ?? "";
-    const size = product.sizes?.[0]?.label ?? "";
-    setLines((prev) => [
-      ...prev,
-      { product, color, size, quantity: 1 },
-    ]);
+  function addLine(raw: AdminProduct) {
+    const product = normalizeAdminProduct(raw);
+    // Parts have no variants → color "" / size "" (how their stock rows are keyed).
+    const { color, size } = defaultVariant(product);
+    setLines((prev) => {
+      const i = prev.findIndex(
+        (l) => l.product.id === product.id && l.color === color && l.size === size,
+      );
+      if (i >= 0) {
+        const next = [...prev];
+        next[i] = { ...next[i], quantity: next[i].quantity + 1 };
+        return next;
+      }
+      return [...prev, { product, color, size, quantity: 1 }];
+    });
     setProductSearch("");
     setProductResults({ q: "", items: [] });
   }
@@ -183,7 +189,7 @@ export default function AdminOrderCreate({
   const [billing, setBilling] = useState<AddressDraft>(EMPTY_ADDRESS);
 
   // Payment & misc
-  const [paymentMethod, setPaymentMethod] = useState("card");
+  const [paymentMethod, setPaymentMethod] = useState("cod");
   const [paymentStatus, setPaymentStatus] = useState("pending");
   const [couponCode, setCouponCode] = useState("");
   const [notes, setNotes] = useState("");
@@ -200,7 +206,7 @@ export default function AdminOrderCreate({
   const subtotal = useMemo(
     () =>
       lines.reduce((sum, l) => {
-        const p = l.unit_price_override ?? Number(l.product.price);
+        const p = l.unit_price_override ?? (Number(l.product.price) || 0);
         return sum + p * l.quantity;
       }, 0),
     [lines],
@@ -231,8 +237,8 @@ export default function AdminOrderCreate({
         tax_override: taxOverride === "" ? null : Number(taxOverride),
         items: lines.map((l) => ({
           product: l.product.id,
-          color: l.color,
-          size: l.size,
+          color: l.color || "",
+          size: l.size || "",
           quantity: l.quantity,
           unit_price_override:
             l.unit_price_override === undefined ? null : l.unit_price_override,
@@ -389,7 +395,7 @@ export default function AdminOrderCreate({
                 <input
                   value={productSearch}
                   onChange={(e) => setProductSearch(e.target.value)}
-                  placeholder="Search product by name or SKU…"
+                  placeholder="Search part by name, part number or SKU…"
                   className="flex-1 bg-transparent outline-none text-sm text-navy placeholder:text-ink/40"
                 />
                 {productSearching && (
@@ -419,10 +425,21 @@ export default function AdminOrderCreate({
                       </div>
                       <div className="min-w-0 flex-1">
                         <p className="text-sm text-navy truncate">{p.name}</p>
-                        <p className="text-[11px] text-ink/45 tabular">{p.sku}</p>
+                        <p className="text-[11px] text-ink/45 tabular">
+                          {productIdentLine(p)}
+                        </p>
                       </div>
-                      <span className="tabular text-sm text-navy shrink-0">
-                        {formatPrice(Number(p.price), p.currency)}
+                      <span className="text-right shrink-0">
+                        <span className="block tabular text-sm text-navy">
+                          {p.price === null ? "On request" : formatPrice(Number(p.price), p.currency)}
+                        </span>
+                        <span
+                          className={`block text-[10px] tracking-[0.12em] uppercase tabular ${
+                            p.available_qty > 0 ? "text-emerald-700" : "text-rose-700"
+                          }`}
+                        >
+                          {p.available_qty > 0 ? `${p.available_qty} available` : "Out of stock"}
+                        </span>
                       </span>
                     </button>
                   ))}
@@ -459,7 +476,7 @@ export default function AdminOrderCreate({
                           {line.product.name}
                         </p>
                         <p className="text-[11px] text-ink/45 tabular">
-                          {line.product.sku}
+                          {productIdentLine(line.product)}
                         </p>
                       </div>
                       <button
@@ -471,32 +488,51 @@ export default function AdminOrderCreate({
                         <Trash2 size={14} />
                       </button>
                     </div>
-                    <div className="grid grid-cols-[1fr_1fr_70px_110px] gap-2">
-                      <SelectInput
-                        value={line.color}
-                        onChange={(v) => updateLine(i, { color: v })}
-                        options={line.product.colors?.map((c) => ({
-                          value: c.name,
-                          label: c.name,
-                        })) ?? []}
-                        placeholder="Color"
-                      />
-                      <SelectInput
-                        value={line.size}
-                        onChange={(v) => updateLine(i, { size: v })}
-                        options={line.product.sizes?.map((s) => ({
-                          value: s.label,
-                          label: s.label,
-                        })) ?? []}
-                        placeholder="Size"
-                      />
+                    <div
+                      className={`grid gap-2 ${
+                        hasVariants(line.product)
+                          ? "grid-cols-[1fr_1fr_90px_110px]"
+                          : "grid-cols-[1fr_90px_110px]"
+                      }`}
+                    >
+                      {hasVariants(line.product) ? (
+                        <>
+                          <SelectInput
+                            value={line.color}
+                            onChange={(v) => updateLine(i, { color: v })}
+                            options={line.product.colors.map((c) => ({
+                              value: c.name,
+                              label: c.name,
+                            }))}
+                            placeholder="Color"
+                          />
+                          <SelectInput
+                            value={line.size}
+                            onChange={(v) => updateLine(i, { size: v })}
+                            options={line.product.sizes.map((s) => ({
+                              value: s.label,
+                              label: s.label,
+                            }))}
+                            placeholder="Size"
+                          />
+                        </>
+                      ) : (
+                        <p className="self-center text-[11px] text-ink/55">
+                          {line.product.available_qty > 0
+                            ? `${line.product.available_qty} in stock`
+                            : "No stock on hand"}
+                        </p>
+                      )}
                       <input
                         type="number"
                         min={1}
-                        max={99}
+                        max={MAX_LINE_QTY}
+                        aria-label="Quantity"
                         value={line.quantity}
                         onChange={(e) =>
-                          updateLine(i, { quantity: Number(e.target.value) || 1 })
+                          updateLine(i, {
+                            quantity: Math.min(MAX_LINE_QTY, Math.max(1, Number(e.target.value) || 1)),
+                          })
                         }
                         className={`${INPUT} text-center`}
                       />

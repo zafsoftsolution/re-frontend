@@ -221,7 +221,11 @@ export default function AdminDashboard() {
             ) : (
               <ul className="space-y-2.5">
                 {stats.lowStockProducts.slice(0, 5).map((p) => {
-                  const total = p.sizes.reduce((s, z) => s + z.stock, 0);
+                  // Parts have no size variants (`sizes` is empty) — use the
+                  // on-hand total the dashboard API sends.
+                  const total =
+                    p.totalStock ??
+                    (Array.isArray(p.sizes) ? p.sizes.reduce((s, z) => s + (z.stock || 0), 0) : 0);
                   return (
                     <li
                       key={p.id}

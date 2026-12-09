@@ -136,7 +136,7 @@ export default function AdminSuppliers() {
             { value: "BDT", label: "BDT" },
             { value: "EUR", label: "EUR" },
             { value: "GBP", label: "GBP" },
-            { value: "BDT", label: "BDT" },
+            { value: "USD", label: "USD" },
             { value: "INR", label: "INR" },
             { value: "CNY", label: "CNY" },
           ],

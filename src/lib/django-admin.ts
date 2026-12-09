@@ -22,6 +22,10 @@
  *   GET   /api/inventory/dashboard/                (KPIs, sales, recent)
  */
 
+import { normalizeAdminProduct, type AdminProductRow } from "@/lib/admin/products";
+
+export type { AdminProductRow };
+
 const ROOT =
   process.env.NEXT_PUBLIC_DJANGO_API_URL?.replace(/\/api\/auth\/?$/, "") ||
   "http://localhost:8000";
@@ -44,6 +48,10 @@ export interface AdminUserShape {
   avatar_url: string;
   account_type: string;
   account_status: string;
+  /** Temporarily locked by failed logins (JMN_AUTH) or an admin lock. */
+  is_locked?: boolean;
+  locked_until?: string | null;
+  failed_login_count?: number;
   is_staff: boolean;
   is_superuser: boolean;
   email_verified: boolean;
@@ -1672,7 +1680,14 @@ export const djangoAdmin = {
       ordering?: string;
       page?: number;
       page_size?: number;
-    }) => request<PaginatedResponse<unknown>>("/site/products/", { query }),
+      in_stock?: string;
+    }): Promise<PaginatedResponse<AdminProductRow>> =>
+      // Normalised at the boundary: spare parts carry no colour/size
+      // variants (the API omits those arrays), so pages always get arrays.
+      request<PaginatedResponse<unknown>>("/site/products/", { query }).then((page) => ({
+        ...page,
+        results: (page.results ?? []).map(normalizeAdminProduct),
+      })),
     exportCsv: (query?: {
       search?: string;
       status?: string;
@@ -2573,7 +2588,11 @@ export interface DashboardStatsResponse {
     price: number;
     currency: string;
     images: string[];
-    sizes: Array<{ label: string; stock: number; inStock: boolean }>;
+    /** Legacy apparel sizes — empty for spare parts. */
+    sizes?: Array<{ label: string; stock: number; inStock: boolean }>;
+    /** On-hand units across warehouses. */
+    totalStock?: number;
+    availableStock?: number;
     rating: number;
     reviewCount: number;
   }>;

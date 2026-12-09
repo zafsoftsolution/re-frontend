@@ -12,6 +12,7 @@ import DataTable, { type Column } from "@/components/admin/DataTable";
 import StatusPill from "@/components/admin/StatusPill";
 import AdminOrderCreate from "@/components/admin/AdminOrderCreate";
 import CreateOrderReturn from "@/components/admin/CreateOrderReturn";
+import { variantLabel } from "@/lib/admin/products";
 
 interface AdminOrder {
   id: string;
@@ -563,7 +564,8 @@ function OrderDrawer({
                 <span className="truncate">
                   {it.product_name}{" "}
                   <span className="text-ink/45">
-                    · {it.color} · {it.size} · ×{it.quantity}
+                    {variantLabel(it.color, it.size) && `· ${variantLabel(it.color, it.size)} `}
+                    · ×{it.quantity}
                   </span>
                 </span>
                 <span className="tabular text-navy shrink-0">

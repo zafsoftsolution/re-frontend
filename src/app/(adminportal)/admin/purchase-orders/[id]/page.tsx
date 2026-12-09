@@ -28,6 +28,7 @@ import {
 import PageHeader from "@/components/admin/PageHeader";
 import CreatePurchaseReturn from "@/components/admin/CreatePurchaseReturn";
 import { useConfirm, useToast } from "@/context/FeedbackContext";
+import { variantLabel } from "@/lib/admin/products";
 import { cn } from "@/lib/utils";
 
 const STATUS_TONE: Record<PurchaseOrderStatus, string> = {
@@ -218,6 +219,8 @@ export default function PurchaseOrderDetail({
 
   const totalOrdered = po.items.reduce((s, l) => s + l.ordered_quantity, 0);
   const totalReceived = po.items.reduce((s, l) => s + l.received_quantity, 0);
+  // Spare parts carry no colour/size — only show the column when a line does.
+  const showVariants = po.items.some((l) => !!variantLabel(l.color, l.size));
   const progress = totalOrdered > 0 ? Math.round((totalReceived / totalOrdered) * 100) : 0;
 
   return (
@@ -329,7 +332,9 @@ export default function PurchaseOrderDetail({
                 <thead className="bg-[#FAFAFA] text-[11px] tracking-[0.18em] uppercase text-ink/55">
                   <tr>
                     <th className="text-left font-medium px-4 py-3">Item</th>
-                    <th className="text-left font-medium px-4 py-3">Variant</th>
+                    {showVariants && (
+                      <th className="text-left font-medium px-4 py-3">Variant</th>
+                    )}
                     <th className="text-right font-medium px-4 py-3">Ordered</th>
                     <th className="text-right font-medium px-4 py-3">Received</th>
                     {receiveMode && (
@@ -352,6 +357,7 @@ export default function PurchaseOrderDetail({
                       line={line}
                       currency={po.currency}
                       receiveMode={receiveMode}
+                      showVariants={showVariants}
                       qty={receiveQty[line.id] ?? 0}
                       onQtyChange={(v) =>
                         setReceiveQty((prev) => ({ ...prev, [line.id]: v }))
@@ -1146,6 +1152,7 @@ function LineRow({
   line,
   currency,
   receiveMode,
+  showVariants,
   qty,
   onQtyChange,
   overReceiptAllowed,
@@ -1153,6 +1160,7 @@ function LineRow({
   line: PurchaseOrderItemShape;
   currency: string;
   receiveMode: boolean;
+  showVariants: boolean;
   qty: number;
   onQtyChange: (v: number) => void;
   overReceiptAllowed: boolean;
@@ -1179,11 +1187,13 @@ function LineRow({
           </div>
         </div>
       </td>
-      <td className="px-4 py-3.5 align-middle">
-        <span className="text-sm text-ink/65">
-          {[line.color, line.size].filter(Boolean).join(" / ") || "—"}
-        </span>
-      </td>
+      {showVariants && (
+        <td className="px-4 py-3.5 align-middle">
+          <span className="text-sm text-ink/65">
+            {variantLabel(line.color, line.size) || "—"}
+          </span>
+        </td>
+      )}
       <td className="px-4 py-3.5 align-middle text-right tabular">
         {line.ordered_quantity}
       </td>
