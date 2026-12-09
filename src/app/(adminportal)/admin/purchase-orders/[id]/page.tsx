@@ -27,6 +27,7 @@ import {
 } from "@/lib/django-admin";
 import PageHeader from "@/components/admin/PageHeader";
 import CreatePurchaseReturn from "@/components/admin/CreatePurchaseReturn";
+import { ActionBtn, Callout, KPI, Meta, Row } from "@/components/admin/doc";
 import { useConfirm, useToast } from "@/context/FeedbackContext";
 import { variantLabel } from "@/lib/admin/products";
 import { cn } from "@/lib/utils";
@@ -1018,134 +1019,6 @@ function ReceiveActionBar({
   );
 }
 
-// ─── Reusable callout ───────────────────────────────────────────────────────
-
-function Callout({
-  tone,
-  icon,
-  children,
-}: {
-  tone: "amber" | "blue" | "indigo" | "emerald";
-  icon: React.ReactNode;
-  children: React.ReactNode;
-}) {
-  const TONES = {
-    amber: "bg-amber-50 ring-amber-200 text-amber-900",
-    blue: "bg-blue-50 ring-blue-200 text-blue-900",
-    indigo: "bg-indigo-50 ring-indigo-200 text-indigo-900",
-    emerald: "bg-emerald-50 ring-emerald-200 text-emerald-900",
-  } as const;
-  const ICON_TONES = {
-    amber: "text-amber-700",
-    blue: "text-blue-700",
-    indigo: "text-indigo-700",
-    emerald: "text-emerald-700",
-  } as const;
-  return (
-    <div
-      className={cn(
-        "mb-6 px-4 py-3 rounded-md ring-1 text-sm flex items-start gap-3",
-        TONES[tone],
-      )}
-    >
-      <span className={cn("shrink-0 mt-0.5", ICON_TONES[tone])}>{icon}</span>
-      <div className="flex-1 min-w-0">{children}</div>
-    </div>
-  );
-}
-
-// ─── Small presentational helpers ───────────────────────────────────────────
-
-function KPI({
-  label,
-  value,
-}: {
-  label: string;
-  value: React.ReactNode;
-}) {
-  return (
-    <div className="bg-white border border-[var(--jmn-line)] rounded-lg p-4">
-      <p className="text-[10px] tracking-[0.3em] uppercase text-ink/45 mb-2">
-        {label}
-      </p>
-      <div className="min-h-[28px] flex items-center">{value}</div>
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between text-sm">
-      <span className="text-ink/65">{label}</span>
-      <span className="text-navy tabular">{value}</span>
-    </div>
-  );
-}
-
-function Meta({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-start justify-between gap-3">
-      <span className="text-[11px] tracking-[0.18em] uppercase text-ink/45 mt-0.5">
-        {label}
-      </span>
-      <span className="text-ink/85 text-right max-w-[60%]">{value}</span>
-    </div>
-  );
-}
-
-function ActionBtn({
-  icon,
-  label,
-  hint,
-  onClick,
-  busy,
-  primary,
-  danger,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  hint?: string;
-  onClick: () => void;
-  busy?: boolean;
-  primary?: boolean;
-  danger?: boolean;
-}) {
-  return (
-    <button
-      onClick={onClick}
-      disabled={busy}
-      className={cn(
-        "w-full px-3.5 py-2.5 rounded-md text-sm font-medium transition-colors flex items-center gap-3 text-left",
-        primary
-          ? "bg-navy text-cream hover:opacity-90"
-          : danger
-          ? "border border-rose-200 text-rose-700 hover:bg-rose-50"
-          : "border border-[var(--jmn-line)] text-navy hover:bg-[#FAFAFA]",
-        "disabled:opacity-50",
-      )}
-    >
-      <span className="shrink-0 grid place-items-center">
-        {busy ? <Loader2 size={14} className="animate-spin" /> : icon}
-      </span>
-      {/* Label + hint stack vertically so a narrow sidebar can't wrap the
-          label mid-word. Hint truncates if the sidebar is still tiny. */}
-      <span className="flex-1 min-w-0 flex flex-col leading-tight">
-        <span className="truncate">{label}</span>
-        {hint && (
-          <span
-            className={cn(
-              "text-[10px] tracking-[0.14em] uppercase mt-0.5 truncate",
-              primary ? "text-cream/70" : danger ? "text-rose-700/70" : "text-ink/45",
-            )}
-          >
-            {hint}
-          </span>
-        )}
-      </span>
-    </button>
-  );
-}
-
 // ─── Line row (renders differently in receive-mode) ─────────────────────────
 
 function LineRow({
@@ -1184,6 +1057,24 @@ function LineRow({
           <div className="min-w-0">
             <p className="font-medium text-navy truncate">{line.product_name}</p>
             <p className="text-[11px] text-ink/45 tabular">{line.sku}</p>
+            {line.sales_order && (
+              <Link
+                href={`/admin/sales-orders/${line.sales_order.order_id}`}
+                className={cn(
+                  "mt-1 inline-flex items-center text-[10px] tabular px-1.5 py-0.5 rounded ring-1",
+                  line.issues?.includes("sales_order_cancelled")
+                    ? "ring-rose-200 bg-rose-50 text-rose-700 line-through"
+                    : "ring-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100",
+                )}
+                title={
+                  line.issues?.includes("sales_order_cancelled")
+                    ? "The sales order was cancelled: goods received become free stock"
+                    : "Received units are held for this sales order"
+                }
+              >
+                For {line.sales_order.order_number}
+              </Link>
+            )}
           </div>
         </div>
       </td>

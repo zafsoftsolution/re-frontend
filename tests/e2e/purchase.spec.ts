@@ -173,7 +173,9 @@ test("b. new PO: search by name / SKU / part number / alt number, adjust lines, 
   await dialog.getByLabel("Part name").fill(NEW_PART.name);
   await dialog.getByLabel("Part number (OEM)").fill(NEW_PART.pn);
   await dialog.getByLabel("SKU").fill(NEW_PART.sku);
-  await dialog.getByLabel("Price", { exact: true }).fill("150");
+  await dialog.getByRole("spinbutton", { name: /^Price( \*)?$/ }).fill("150");
+  // The product form requires a description.
+  await dialog.getByRole("textbox", { name: /^Description \*/ }).fill("E2E feed dog for lockstitch machines.");
   const category = dialog.getByLabel("Category");
   if (await category.evaluate((el) => el.tagName === "SELECT")) {
     await category.selectOption({ index: 1 });

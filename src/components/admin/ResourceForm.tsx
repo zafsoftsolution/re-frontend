@@ -182,6 +182,7 @@ export default function ResourceForm({
     return initialTouched(fields, initialValues);
   });
   const [errors, setErrors] = useState<Record<string, string[]>>({});
+  const titleId = useId();
   const [submitting, setSubmitting] = useState(false);
   const [globalError, setGlobalError] = useState<string | null>(null);
   // State (not a ref) because the header renders it.
@@ -319,6 +320,9 @@ export default function ResourceForm({
       // Backdrop click does NOT close the modal — explicit X / Cancel /
       // Reset only. Prevents accidental loss of typed data.
       className="fixed inset-0 z-[80] bg-navy/40 backdrop-blur-sm flex justify-end"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby={titleId}
     >
       <form
         onSubmit={submit}
@@ -338,7 +342,7 @@ export default function ResourceForm({
                 </span>
               )}
             </p>
-            <h2 className="font-display text-2xl text-navy">{title}</h2>
+            <h2 id={titleId} className="font-display text-2xl text-navy">{title}</h2>
           </div>
           <button
             type="button"

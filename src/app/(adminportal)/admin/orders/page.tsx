@@ -245,7 +245,7 @@ export default function AdminOrders() {
         title="Orders"
         description="Every order across web, B2B, and POS — filter, audit, and dispatch."
         actions={
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <button
               onClick={async () => {
                 try {
@@ -263,12 +263,23 @@ export default function AdminOrders() {
             >
               <Download size={13} /> Export CSV
             </button>
+            {/* Legacy one-shot order drawer (stock moves on payment). Kept
+                for quick web-style orders; staff sales go through the
+                sales-order flow below. */}
             <button
+              type="button"
               onClick={() => setCreating(true)}
+              title="Quick order: stock is committed on payment (old flow)"
+              className="h-9 px-4 rounded-md border border-[var(--jmn-line)] text-[11px] tracking-[0.18em] uppercase text-ink/65 hover:text-navy hover:border-navy/30 transition-colors flex items-center gap-2"
+            >
+              <Plus size={13} /> New order (legacy)
+            </button>
+            <Link
+              href="/admin/sales-orders/new"
               className="h-9 px-4 rounded-md bg-navy text-cream text-[12px] tracking-[0.1em] uppercase hover:bg-navy-deep transition-colors flex items-center gap-2"
             >
-              <Plus size={13} /> New order
-            </button>
+              <Plus size={13} /> New sales order
+            </Link>
           </div>
         }
       />

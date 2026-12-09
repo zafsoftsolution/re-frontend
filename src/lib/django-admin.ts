@@ -196,6 +196,15 @@ export interface PurchaseOrderItemShape {
   notes: string;
   created_at: string;
   updated_at: string;
+  /** Back-to-back link to a sales-order line (sourcing). */
+  sales_order_item?: string | null;
+  sales_order?: {
+    order_item: string;
+    order_id: string;
+    order_number: string;
+    order_status: string;
+  } | null;
+  issues?: string[];
 }
 
 export interface PurchaseOrderTimelineShape {
@@ -1007,6 +1016,290 @@ export interface PurchaseOrderCreateInput {
 }
 
 export type PurchaseOrderUpdateInput = Partial<PurchaseOrderCreateInput>;
+
+// ─── Sales orders (challan mode) + sourcing ─────────────────────────────────
+// Shapes mirror the backend `inventory/sales_serializers.py`. Decimals arrive
+// as strings.
+
+export type FulfilmentStatus =
+  | ""
+  | "awaiting_stock"
+  | "ready"
+  | "partially_delivered"
+  | "delivered";
+
+export type SalesIssueCode =
+  | "needs_product"
+  | "needs_supplier"
+  | "needs_cost"
+  | "needs_po"
+  | "awaiting_receipt"
+  | "ready_to_deliver"
+  | "negative_margin"
+  | "short";
+
+export type SalesLineType = "catalog" | "free_text";
+export type SalesCostSource = "" | "stock" | "estimate" | "po" | "receipt" | "manual";
+
+export interface SupplierRef {
+  id: string;
+  name: string;
+  code?: string;
+}
+
+export interface SalesProductRef {
+  id: string;
+  name: string;
+  sku: string;
+  part_number: string;
+  image: string | null;
+}
+
+export interface SalesSourcingLine {
+  id: string;
+  po_id: string;
+  po_number: string;
+  po_status: PurchaseOrderStatus;
+  supplier: { id: string; name: string };
+  ordered_quantity: number;
+  received_quantity: number;
+  unit_cost: string;
+}
+
+export interface SalesLine {
+  id: string;
+  line_type: SalesLineType;
+  product: SalesProductRef | null;
+  product_name: string;
+  part_number_text: string;
+  description: string;
+  quantity: number;
+  unit_price: string;
+  discount_pct: string;
+  tax_pct: string;
+  total: string;
+  qty_allocated: number;
+  qty_delivered: number;
+  qty_held: number;
+  qty_need: number;
+  qty_to_source: number;
+  qty_sourced_on_po: number;
+  qty_unsourced: number;
+  qty_received_from_po: number;
+  available_now: number;
+  preferred_supplier: SupplierRef | null;
+  estimated_unit_cost: string | null;
+  unit_cost: string | null;
+  cost_source: SalesCostSource;
+  cost_is_final: boolean;
+  margin_pct: string | number | null;
+  issues: SalesIssueCode[];
+  sourcing_lines: SalesSourcingLine[];
+}
+
+export type ChallanStatus = "draft" | "posted" | "cancelled";
+
+export interface DeliveryChallanShape {
+  id: string;
+  number: string;
+  status: ChallanStatus;
+  posted_at: string | null;
+  created_at: string;
+  notes: string;
+  delivered_to: string;
+  items: Array<{ order_item: string; product_name: string; quantity: number }>;
+}
+
+export interface SalesOrderCustomer {
+  id: string | null;
+  name: string;
+  company: string;
+  email: string;
+  phone: string;
+}
+
+export interface SalesChecklistItem {
+  code: string;
+  label: string;
+  done: boolean;
+}
+
+export interface SalesOrderShape {
+  id: string;
+  order_number: string;
+  invoice_number: string | null;
+  invoiced_at: string | null;
+  status: string;
+  payment_status: string;
+  payment_method: string;
+  fulfilment_status: FulfilmentStatus;
+  created_at: string;
+  paid_at: string | null;
+  delivered_at: string | null;
+  customer: SalesOrderCustomer;
+  warehouse: { id: string; name: string } | null;
+  subtotal: string;
+  discount: string;
+  shipping: string;
+  tax: string;
+  total: string;
+  cost_total: string;
+  margin_total: string;
+  cost_is_final: boolean;
+  notes: string;
+  internal_notes: string;
+  /** True once the invoice is issued: qty / price / customer are frozen. */
+  locked: boolean;
+  issues_summary: Partial<Record<SalesIssueCode, number>>;
+  checklist: { done: number; total: number; items: SalesChecklistItem[] };
+  items: SalesLine[];
+  challans: DeliveryChallanShape[];
+  timeline: Array<{ status: string; note: string; created_at: string; actor: string | null }>;
+}
+
+export interface SalesOrderListRow {
+  id: string;
+  order_number: string;
+  invoice_number: string | null;
+  customer: { name: string; company: string };
+  total: string;
+  status: string;
+  payment_status: string;
+  fulfilment_status: FulfilmentStatus;
+  lines_count: number;
+  units: number;
+  units_delivered: number;
+  issues_summary: Partial<Record<SalesIssueCode, number>>;
+  created_at: string;
+}
+
+interface SalesLineCommonInput {
+  quantity: number;
+  unit_price: number | string;
+  discount_pct?: number | string;
+  tax_pct?: number | string;
+  preferred_supplier?: string | null;
+  estimated_unit_cost?: number | string | null;
+}
+
+export interface SalesCatalogLineInput extends SalesLineCommonInput {
+  line_type?: "catalog";
+  product: string;
+  /** Units to hold from stock now; server clamps to what is available. */
+  qty_from_stock?: number;
+}
+
+export interface SalesFreeTextLineInput extends SalesLineCommonInput {
+  line_type: "free_text";
+  product_name: string;
+  part_number_text?: string;
+  description?: string;
+}
+
+export type SalesOrderLineInput = SalesCatalogLineInput | SalesFreeTextLineInput;
+
+export interface SalesOrderCreateInput {
+  /** Customer account id, or leave null and send the snapshot fields. */
+  customer?: string | null;
+  customer_name?: string;
+  customer_company?: string;
+  customer_phone?: string;
+  customer_email?: string;
+  warehouse?: string | null;
+  notes?: string;
+  internal_notes?: string;
+  discount?: number | string;
+  shipping?: number | string;
+  tax?: number | string;
+  payment_method?: string;
+  issue_invoice?: boolean;
+  items: SalesOrderLineInput[];
+}
+
+export type SalesOrderUpdateInput = Partial<
+  Pick<
+    SalesOrderCreateInput,
+    | "customer"
+    | "customer_name"
+    | "customer_company"
+    | "customer_phone"
+    | "customer_email"
+    | "warehouse"
+    | "notes"
+    | "internal_notes"
+    | "discount"
+    | "shipping"
+    | "tax"
+    | "payment_method"
+  >
+>;
+
+export interface SalesOrderItemPatch {
+  preferred_supplier?: string | null;
+  estimated_unit_cost?: number | string | null;
+  qty_to_source?: number;
+  /** Sets cost_source = manual. */
+  manual_unit_cost?: number | string | null;
+  // Before invoice only:
+  quantity?: number;
+  unit_price?: number | string;
+  discount_pct?: number | string;
+  tax_pct?: number | string;
+  product_name?: string;
+  part_number_text?: string;
+  description?: string;
+}
+
+export interface SourcingLineInput {
+  order_item: string;
+  supplier: string;
+  quantity: number;
+  unit_cost?: number | string | null;
+}
+
+export interface SourcingPosResult {
+  purchase_orders: Array<{ id: string; po_number: string }>;
+}
+
+export interface SourcingQueueLine {
+  order_item: string;
+  order_id: string;
+  order_number: string;
+  customer_name: string;
+  product: SalesProductRef | null;
+  product_name: string;
+  part_number_text: string;
+  qty_unsourced: number;
+  estimated_unit_cost: string | null;
+  preferred_supplier: SupplierRef | null;
+  created_at: string;
+}
+
+export interface SourcingQueueGroup {
+  supplier: SupplierRef | null;
+  lines: SourcingQueueLine[];
+}
+
+export interface DeliveryChallanCreateInput {
+  order: string;
+  items: Array<{ order_item: string; quantity: number }>;
+  notes?: string;
+  delivered_to?: string;
+  /** Post immediately (default true on the server). */
+  post?: boolean;
+}
+
+export interface StockOverviewRow {
+  product_id: string;
+  name: string;
+  sku: string;
+  part_number: string;
+  on_hand: number;
+  reserved: number;
+  available: number;
+  incoming: number;
+  waiting: number;
+}
 
 // ─── Loyalty types ───────────────────────────────────────────────────────────
 
@@ -2085,6 +2378,143 @@ export const djangoAdmin = {
       setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
       return filename;
     },
+  },
+
+  // ── Sales orders (challan mode): booking, invoice, sourcing, delivery ─────
+  salesOrders: {
+    list: (query?: {
+      status?: string;
+      fulfilment_status?: FulfilmentStatus;
+      issue?: SalesIssueCode;
+      search?: string;
+      ordering?: string;
+      page?: number;
+      page_size?: number;
+    }) =>
+      request<PaginatedResponse<SalesOrderListRow>>("/inventory/sales-orders/", {
+        query,
+      }),
+    get: (id: string) =>
+      request<SalesOrderShape>("/inventory/sales-orders/" + id + "/"),
+    create: (payload: SalesOrderCreateInput) =>
+      request<SalesOrderShape>("/inventory/sales-orders/", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    update: (id: string, payload: SalesOrderUpdateInput) =>
+      request<SalesOrderShape>("/inventory/sales-orders/" + id + "/", {
+        method: "PATCH",
+        body: JSON.stringify(payload),
+      }),
+    /** Cancels; only allowed when nothing is delivered and no invoice. */
+    delete: (id: string) =>
+      request<void>("/inventory/sales-orders/" + id + "/", { method: "DELETE" }),
+    issueInvoice: (id: string) =>
+      request<SalesOrderShape>("/inventory/sales-orders/" + id + "/issue-invoice/", {
+        method: "POST",
+      }),
+    cancel: (id: string, reason?: string) =>
+      request<SalesOrderShape>("/inventory/sales-orders/" + id + "/cancel/", {
+        method: "POST",
+        body: JSON.stringify({ reason: reason ?? "" }),
+      }),
+    markPaid: (id: string, paymentMethod?: string) =>
+      request<SalesOrderShape>("/inventory/sales-orders/" + id + "/mark-paid/", {
+        method: "POST",
+        body: JSON.stringify({ payment_method: paymentMethod ?? "" }),
+      }),
+    /** Re-run stock allocation for this order's waiting lines. */
+    allocate: (id: string) =>
+      request<SalesOrderShape>("/inventory/sales-orders/" + id + "/allocate/", {
+        method: "POST",
+      }),
+    createSourcingPos: (id: string, lines: SourcingLineInput[]) =>
+      request<SourcingPosResult>(
+        "/inventory/sales-orders/" + id + "/create-sourcing-pos/",
+        { method: "POST", body: JSON.stringify({ lines }) },
+      ),
+    /** Add a line (only before the invoice is issued). */
+    addLine: (id: string, line: SalesOrderLineInput) =>
+      request<unknown>("/inventory/sales-orders/" + id + "/lines/", {
+        method: "POST",
+        body: JSON.stringify(line),
+      }),
+    downloadInvoicePdf: async (id: string, label?: string): Promise<string> => {
+      const { blob, filename } = await fetchBlob(
+        "/inventory/sales-orders/" + id + "/invoice-pdf/",
+      );
+      const name = filename || `invoice-${label ?? id}.pdf`;
+      saveBlob(blob, name);
+      return name;
+    },
+    downloadChallanPdf: async (
+      id: string,
+      challanId: string,
+      label?: string,
+    ): Promise<string> => {
+      const { blob, filename } = await fetchBlob(
+        `/inventory/sales-orders/${id}/challan-pdf/?challan=${encodeURIComponent(challanId)}`,
+      );
+      const name = filename || `challan-${label ?? challanId}.pdf`;
+      saveBlob(blob, name);
+      return name;
+    },
+  },
+
+  salesOrderItems: {
+    update: (id: string, patch: SalesOrderItemPatch) =>
+      request<SalesLine>("/inventory/sales-order-items/" + id + "/", {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      }),
+    linkProduct: (id: string, product: string) =>
+      request<SalesLine>("/inventory/sales-order-items/" + id + "/link-product/", {
+        method: "POST",
+        body: JSON.stringify({ product }),
+      }),
+  },
+
+  sourcingQueue: {
+    get: () => request<{ groups: SourcingQueueGroup[] }>("/inventory/sourcing-queue/"),
+    createPos: (lines: SourcingLineInput[]) =>
+      request<SourcingPosResult>("/inventory/sourcing-queue/create-pos/", {
+        method: "POST",
+        body: JSON.stringify({ lines }),
+      }),
+  },
+
+  deliveryChallans: {
+    list: (query?: { order?: string; page?: number; page_size?: number }) =>
+      request<PaginatedResponse<DeliveryChallanShape> | DeliveryChallanShape[]>(
+        "/inventory/delivery-challans/",
+        { query },
+      ),
+    create: (payload: DeliveryChallanCreateInput) =>
+      request<DeliveryChallanShape>("/inventory/delivery-challans/", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    post: (id: string) =>
+      request<DeliveryChallanShape>("/inventory/delivery-challans/" + id + "/post/", {
+        method: "POST",
+      }),
+    cancel: (id: string) =>
+      request<DeliveryChallanShape>("/inventory/delivery-challans/" + id + "/cancel/", {
+        method: "POST",
+      }),
+  },
+
+  stockOverview: {
+    list: (query?: {
+      search?: string;
+      only?: "waiting" | "low";
+      page?: number;
+      page_size?: number;
+    }) =>
+      request<PaginatedResponse<StockOverviewRow> | StockOverviewRow[]>(
+        "/inventory/stock-overview/",
+        { query },
+      ),
   },
 
   goodsReceipts: {

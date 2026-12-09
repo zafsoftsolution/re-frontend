@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { Download, Loader2, RefreshCw, Save } from "lucide-react";
 import { djangoAdmin, type PaginatedResponse } from "@/lib/django-admin";
@@ -149,7 +150,13 @@ export default function AdminStock() {
         title="Stock levels"
         description="On-hand quantity across every warehouse, color, and size. Click a row to adjust."
         actions={
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <Link
+              href="/admin/stock/overview"
+              className="h-9 px-3 inline-flex items-center rounded-md text-sm border border-[var(--jmn-line)] hover:bg-[#FAFAFA]"
+            >
+              Stock overview
+            </Link>
             <button
               onClick={async () => {
                 try {
