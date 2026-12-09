@@ -208,7 +208,8 @@ function TeamDrawer({
     }
   }
 
-  const isLocked = user.account_status === "locked";
+  // Admin lock *or* a temporary failed-login lockout (JMN_AUTH).
+  const isLocked = user.account_status === "locked" || !!user.is_locked;
   const isSuspended = user.account_status === "suspended";
 
   return (
