@@ -28,3 +28,17 @@ export function whatsappHref(phone: string, text?: string): string {
   if (!e) return "";
   return `https://wa.me/${e}${text ? `?text=${encodeURIComponent(text)}` : ""}`;
 }
+
+const bdtAccounting = new Intl.NumberFormat("en-IN", { maximumFractionDigits: 2, minimumFractionDigits: 2 });
+
+/**
+ * Accounting-style Taka for ledgers, statements and receipts: always two
+ * decimals, South-Asian grouping, Latin digits — `৳ 1,25,000.00`. Negative
+ * amounts render as `-৳ 1,200.00`.
+ */
+export function formatTaka(amount: number | string | null | undefined): string {
+  const n = Number(amount ?? 0);
+  const v = Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  const body = bdtAccounting.format(Math.abs(v));
+  return v < 0 ? `-৳ ${body}` : `৳ ${body}`;
+}

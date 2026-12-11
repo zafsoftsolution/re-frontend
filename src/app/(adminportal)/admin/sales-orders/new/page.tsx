@@ -3,7 +3,8 @@
 /**
  * POS-style Sales Order builder: same shape as the purchase-order builder.
  *
- *   1. Header strip: customer (account search or walk-in name / company /
+ *   1. Header strip: customer (Customer record search with balance / credit /
+ *      hold warning and inline quick-create, or walk-in name / company /
  *      phone), warehouse, payment method.
  *   2. Product search (sale mode: price + available qty). Enter or click
  *      drops a line; the same part again bumps its qty. "Add part not in
@@ -17,10 +18,12 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
+  AlertTriangle,
   ArrowLeft,
+  Ban,
   ChevronDown,
   ChevronRight,
   FilePlus2,
@@ -31,7 +34,6 @@ import {
 } from "lucide-react";
 import {
   djangoAdmin,
-  type AdminUserShape,
   type SalesOrderLineInput,
   type SupplierShape,
 } from "@/lib/django-admin";
@@ -40,7 +42,6 @@ import PageHeader from "@/components/admin/PageHeader";
 import { type SelectOption } from "@/lib/admin/product-form";
 import {
   CreateProductModal,
-  CustomerSearch,
   DocStyles,
   Field,
   ProductQuickSearch,
@@ -50,6 +51,17 @@ import {
   loadProductFormOptions,
 } from "@/components/admin/doc";
 import { SALES_PAYMENT_METHODS } from "@/components/admin/sales/SalesBits";
+import CustomerPicker from "@/components/admin/customers/CustomerPicker";
+import { QuickCreateCustomerDialog } from "@/components/admin/customers/CustomerForm";
+import { CustomerStatusBadge, TypeBadge } from "@/components/admin/customers/CustomerBits";
+import {
+  apiErrorMessage,
+  customersApi,
+  isCreditHoldError,
+  num as toNum,
+  type CustomerListRow,
+} from "@/lib/customers";
+import { formatTaka } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
   normalizeAdminProduct,
@@ -195,6 +207,8 @@ function freeTextLine(): DraftLine {
 
 export default function NewSalesOrderPage() {
   const router = useRouter();
+  const searchParams = useSearchParams();
+  const prefillCustomerId = searchParams.get("customer");
   const toast = useToast();
   const searchInputRef = useRef<HTMLInputElement>(null);
   const freeTextFocusKey = useRef<string | null>(null);
@@ -208,8 +222,11 @@ export default function NewSalesOrderPage() {
   }>({ categories: [], brands: [], collections: [] });
   const [createProductOpen, setCreateProductOpen] = useState(false);
 
-  // Customer: account OR walk-in snapshot.
-  const [account, setAccount] = useState<AdminUserShape | null>(null);
+  // Customer: a Customer record (billing party) OR a walk-in snapshot.
+  const [customer, setCustomer] = useState<CustomerListRow | null>(null);
+  const [quickCreate, setQuickCreate] = useState<string | null>(null);
+  const [overrideHold, setOverrideHold] = useState(false);
+  const [holdRefused, setHoldRefused] = useState(false);
   const [customerName, setCustomerName] = useState("");
   const [customerCompany, setCustomerCompany] = useState("");
   const [customerPhone, setCustomerPhone] = useState("");
@@ -251,6 +268,23 @@ export default function NewSalesOrderPage() {
       loadProductFormOptions().then(setProductOptions, () => {});
     })();
   }, []);
+
+  // "New sales order" from a customer page: /admin/sales-orders/new?customer=<id>
+  useEffect(() => {
+    if (!prefillCustomerId) return;
+    let cancelled = false;
+    customersApi.get(prefillCustomerId).then(
+      (c) => {
+        if (!cancelled) setCustomer(c);
+      },
+      (e) => {
+        if (!cancelled) setError(`Couldn't load the customer: ${apiErrorMessage(e)}`);
+      },
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [prefillCustomerId]);
 
   // Focus the name cell of a freshly added free-text line.
   useEffect(() => {
@@ -339,8 +373,8 @@ export default function NewSalesOrderPage() {
 
   async function handleSubmit() {
     setError(null);
-    if (!account && !customerName.trim() && !customerCompany.trim() && !customerPhone.trim()) {
-      return fail("Pick a customer account or enter a name, company or phone");
+    if (!customer && !customerName.trim() && !customerCompany.trim() && !customerPhone.trim()) {
+      return fail("Pick a customer or enter a walk-in name, company or phone");
     }
     if (!warehouseId) return fail("Pick a warehouse");
     if (lines.length === 0) return fail("Add at least one line");
@@ -379,11 +413,20 @@ export default function NewSalesOrderPage() {
     setSubmitting(true);
     try {
       const so = await djangoAdmin.salesOrders.create({
-        customer: account?.id ?? null,
-        customer_name: account ? account.full_name || account.email : customerName.trim(),
-        customer_company: customerCompany.trim(),
-        customer_phone: account ? account.phone_number ?? "" : customerPhone.trim(),
-        customer_email: account ? account.email : customerEmail.trim(),
+        customer_id: customer?.id ?? null,
+        override_credit_hold: customer && overrideHold ? true : undefined,
+        customer_name: customer
+          ? customer.customer_type === "company"
+            ? customer.primary_contact?.name || customer.name
+            : customer.name
+          : customerName.trim(),
+        customer_company: customer
+          ? customer.customer_type === "company"
+            ? customer.name
+            : ""
+          : customerCompany.trim(),
+        customer_phone: customer ? customer.primary_contact?.phone || customer.phone : customerPhone.trim(),
+        customer_email: customer ? customer.primary_contact?.email || customer.email : customerEmail.trim(),
         warehouse: warehouseId,
         payment_method: paymentMethod || undefined,
         notes,
@@ -398,8 +441,15 @@ export default function NewSalesOrderPage() {
         "Sales order created",
         so.invoice_number ? `${so.order_number} · invoice ${so.invoice_number}` : so.order_number,
       );
+      // Over-limit is a warning field on the response, not an error (spec §2).
+      const raw = so as unknown as Record<string, unknown>;
+      const warn = raw.credit_warning ?? raw.warning ?? raw.warnings;
+      if (warn) {
+        toast.info("Credit warning", Array.isArray(warn) ? warn.join(" ") : String(warn));
+      }
       router.push(`/admin/sales-orders/${so.id}`);
     } catch (e) {
+      if (isCreditHoldError(e)) setHoldRefused(true);
       const err = e as Error & { fields?: Record<string, string[]> };
       const fieldMsg =
         err.fields && Object.keys(err.fields).length
@@ -447,18 +497,43 @@ export default function NewSalesOrderPage() {
             <div className="grid grid-cols-1 md:grid-cols-[1fr_auto] gap-3 items-end">
               <div>
                 <span className="text-[10px] tracking-[0.18em] uppercase text-ink/55 mb-1 block">
-                  Customer account
+                  Customer
                 </span>
-                <CustomerSearch value={account} onChange={setAccount} />
+                <CustomerPicker
+                  value={customer}
+                  onChange={(c) => {
+                    setCustomer(c);
+                    setOverrideHold(false);
+                    setHoldRefused(false);
+                  }}
+                  onCreateNew={(typed) => setQuickCreate(typed)}
+                />
               </div>
-              {!account && (
-                <p className="text-[10px] tracking-[0.18em] uppercase text-ink/40 md:pb-2.5">
-                  or walk-in below
-                </p>
+              {!customer && (
+                <div className="flex items-center gap-3 md:pb-2">
+                  <button
+                    type="button"
+                    onClick={() => setQuickCreate("")}
+                    className="inline-flex items-center gap-1.5 text-xs text-navy hover:underline"
+                  >
+                    <Plus size={12} />
+                    New customer
+                  </button>
+                  <span className="text-[10px] tracking-[0.18em] uppercase text-ink/40">or walk-in below</span>
+                </div>
               )}
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-              {!account && (
+            {customer && (
+              <CustomerCreditStrip
+                customer={customer}
+                orderTotal={totals.total}
+                overrideHold={overrideHold}
+                holdRefused={holdRefused}
+                onOverride={setOverrideHold}
+              />
+            )}
+            {!customer && (
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
                 <Field label="Name">
                   <input
                     value={customerName}
@@ -467,38 +542,34 @@ export default function NewSalesOrderPage() {
                     autoComplete="off"
                   />
                 </Field>
-              )}
-              <Field label="Company">
-                <input
-                  value={customerCompany}
-                  onChange={(e) => setCustomerCompany(e.target.value)}
-                  className="input"
-                  autoComplete="off"
-                />
-              </Field>
-              {!account && (
-                <>
-                  <Field label="Phone">
-                    <input
-                      type="tel"
-                      value={customerPhone}
-                      onChange={(e) => setCustomerPhone(e.target.value)}
-                      className="input tabular"
-                      autoComplete="off"
-                    />
-                  </Field>
-                  <Field label="Email">
-                    <input
-                      type="email"
-                      value={customerEmail}
-                      onChange={(e) => setCustomerEmail(e.target.value)}
-                      className="input"
-                      autoComplete="off"
-                    />
-                  </Field>
-                </>
-              )}
-            </div>
+                <Field label="Company">
+                  <input
+                    value={customerCompany}
+                    onChange={(e) => setCustomerCompany(e.target.value)}
+                    className="input"
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field label="Phone">
+                  <input
+                    type="tel"
+                    value={customerPhone}
+                    onChange={(e) => setCustomerPhone(e.target.value)}
+                    className="input tabular"
+                    autoComplete="off"
+                  />
+                </Field>
+                <Field label="Email">
+                  <input
+                    type="email"
+                    value={customerEmail}
+                    onChange={(e) => setCustomerEmail(e.target.value)}
+                    className="input"
+                    autoComplete="off"
+                  />
+                </Field>
+              </div>
+            )}
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3 pt-3 border-t border-[var(--jmn-line)]">
               <Field label="Warehouse" required>
                 <select
@@ -755,6 +826,18 @@ export default function NewSalesOrderPage() {
           </p>
         </aside>
       </div>
+
+      {quickCreate !== null && (
+        <QuickCreateCustomerDialog
+          initialName={quickCreate}
+          onClose={() => setQuickCreate(null)}
+          onCreated={(c) => {
+            setQuickCreate(null);
+            setCustomer(c);
+            toast.success("Customer created", `${c.customer_number} · ${c.name}`);
+          }}
+        />
+      )}
 
       {createProductOpen && (
         <CreateProductModal
@@ -1056,5 +1139,90 @@ function SaleLineRows({
         </tr>
       )}
     </>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// Picked customer: balance / credit limit / hold
+// ─────────────────────────────────────────────────────────────────────────────
+
+function CustomerCreditStrip({
+  customer,
+  orderTotal,
+  overrideHold,
+  holdRefused,
+  onOverride,
+}: {
+  customer: CustomerListRow;
+  orderTotal: number;
+  overrideHold: boolean;
+  holdRefused: boolean;
+  onOverride: (v: boolean) => void;
+}) {
+  const balance = toNum(customer.balance);
+  const overdue = toNum(customer.overdue_amount);
+  const limit = customer.credit_limit === null ? null : toNum(customer.credit_limit);
+  const after = balance + orderTotal;
+  const overLimit = limit !== null && after > limit;
+  const onHold = customer.status !== "active";
+
+  return (
+    <div className="space-y-2">
+      <dl className="flex flex-wrap items-center gap-x-6 gap-y-1 text-[12px]">
+        <div className="flex items-center gap-2">
+          <TypeBadge type={customer.customer_type} />
+          {onHold && <CustomerStatusBadge status={customer.status} />}
+          <Link href={`/admin/customers/${customer.id}`} target="_blank" className="text-navy hover:underline">
+            Open customer
+          </Link>
+        </div>
+        <div className="flex items-baseline gap-1.5">
+          <dt className="text-ink/50">Balance</dt>
+          <dd className={cn("tabular", balance > 0 ? "text-navy" : "text-ink/55")}>{formatTaka(balance)}</dd>
+        </div>
+        {overdue > 0 && (
+          <div className="flex items-baseline gap-1.5">
+            <dt className="text-ink/50">Overdue</dt>
+            <dd className="tabular text-rose-700">{formatTaka(overdue)}</dd>
+          </div>
+        )}
+        <div className="flex items-baseline gap-1.5">
+          <dt className="text-ink/50">Credit limit</dt>
+          <dd className="tabular text-ink/80">{limit === null ? "No limit" : formatTaka(limit)}</dd>
+        </div>
+        <div className="flex items-baseline gap-1.5">
+          <dt className="text-ink/50">Terms</dt>
+          <dd className="tabular text-ink/80">{customer.payment_terms_days} days</dd>
+        </div>
+      </dl>
+      {onHold && (
+        <div
+          role="alert"
+          className={cn(
+            "px-3 py-2 rounded-md ring-1 text-[13px] flex flex-wrap items-center gap-x-4 gap-y-2",
+            customer.status === "blocked" ? "bg-rose-50 ring-rose-200 text-rose-900" : "bg-amber-50 ring-amber-200 text-amber-900",
+          )}
+        >
+          <span className="flex items-center gap-2">
+            <Ban size={14} aria-hidden />
+            {customer.status === "blocked" ? "Customer is blocked." : "Customer is on credit hold."} The order will be
+            refused unless an admin overrides.
+          </span>
+          <label className="inline-flex items-center gap-2 font-medium">
+            <input type="checkbox" checked={overrideHold} onChange={(e) => onOverride(e.target.checked)} />
+            Override hold (admin)
+          </label>
+          {holdRefused && !overrideHold && <span className="text-[12px]">Refused by the server — tick override to book anyway.</span>}
+        </div>
+      )}
+      {!onHold && (overLimit || overdue > 0) && (
+        <p className="px-3 py-2 rounded-md ring-1 ring-amber-200 bg-amber-50 text-amber-900 text-[13px] flex items-center gap-2">
+          <AlertTriangle size={14} aria-hidden />
+          {overLimit
+            ? `This order takes the balance to ${formatTaka(after)}, over the ${formatTaka(limit ?? 0)} credit limit.`
+            : `${formatTaka(overdue)} is overdue — consider collecting before delivering.`}
+        </p>
+      )}
+    </div>
   );
 }

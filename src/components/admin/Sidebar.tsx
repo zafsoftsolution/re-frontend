@@ -45,6 +45,7 @@ import {
   Truck,
   UserCog,
   Users,
+  Wallet,
   Warehouse,
 } from "lucide-react";
 import { useAdmin } from "@/context/AdminContext";
@@ -125,6 +126,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
     items: [
       { label: "Sales orders", href: "/admin/sales-orders", icon: ReceiptText,
         permission: "sales.order.view" },
+      { label: "Payments received", href: "/admin/customer-payments", icon: Wallet,
+        permission: ["sales.order.view", "people.customer.view"] },
       { label: "Sourcing", href: "/admin/sourcing", icon: PackageSearch,
         permission: ["sales.order.view", "purchasing.po.view"] },
       { label: "Orders", href: "/admin/orders", icon: ShoppingBag,
