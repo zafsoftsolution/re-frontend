@@ -1,377 +1,432 @@
 "use client";
 
+/**
+ * Customers (billing parties): KPI strip from the receivables summary,
+ * All / Companies / Individuals tabs, server-side search + filters, and a
+ * table with balance (red when overdue), credit limit and last invoice.
+ * Row → customer detail; row actions → Receive payment / Statement.
+ */
+
 import { useEffect, useState } from "react";
-import {
-  Ban,
-  CheckCircle2,
-  Download,
-  KeyRound,
-  Loader2,
-  Lock,
-  Unlock,
-  X,
-} from "lucide-react";
-import { djangoAdmin, type AdminUserShape, type PaginatedResponse } from "@/lib/django-admin";
-import { useToast } from "@/context/FeedbackContext";
-import { formatDate } from "@/lib/utils";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Download, FileText, Plus, RefreshCw, Search, Wallet, X } from "lucide-react";
 import PageHeader from "@/components/admin/PageHeader";
 import DataTable, { type Column } from "@/components/admin/DataTable";
-import StatusPill from "@/components/admin/StatusPill";
+import { useToast } from "@/context/FeedbackContext";
+import { formatTaka } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import {
+  CUSTOMER_STATUS_LABEL,
+  SEGMENT_LABEL,
+  apiErrorMessage,
+  customersApi,
+  fmtDay,
+  num,
+  useApi,
+  type CustomerListQuery,
+  type CustomerListRow,
+  type CustomerSegment,
+  type CustomerStatus,
+  type CustomerType,
+} from "@/lib/customers";
+import {
+  BalanceCell,
+  CustomerStatusBadge,
+  ErrorBlock,
+  KpiTile,
+  LoadingBlock,
+  Tabs,
+  TypeBadge,
+  btnCls,
+  inputCls,
+} from "@/components/admin/customers/CustomerBits";
+import ReceivePaymentDialog from "@/components/admin/customers/ReceivePaymentDialog";
+
+type TabKey = "all" | "company" | "individual";
+
+const TABS: { key: TabKey; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "company", label: "Companies" },
+  { key: "individual", label: "Individuals" },
+];
 
 export default function AdminCustomers() {
-  const [users, setUsers] = useState<AdminUserShape[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [active, setActive] = useState<AdminUserShape | null>(null);
+  const router = useRouter();
+  const params = useSearchParams();
   const toast = useToast();
 
-  // State is only set in promise callbacks so the mount effect can call
-  // this without a synchronous setState (react-hooks/set-state-in-effect).
-  const load = () =>
-    djangoAdmin.users
-      .list({
-        account_type: "customer",
-        ordering: "-date_joined",
-      })
-      .then(
-        (data) => {
-          setError(null);
-          const rows =
-            (data as unknown as PaginatedResponse<AdminUserShape>).results ??
-            (data as unknown as AdminUserShape[]);
-          setUsers(rows);
-        },
-        (e) => setError((e as Error).message),
-      );
+  const [tab, setTab] = useState<TabKey>("all");
+  const [searchInput, setSearchInput] = useState("");
+  const [search, setSearch] = useState("");
+  const [status, setStatus] = useState<CustomerStatus | "">("");
+  const [segment, setSegment] = useState<CustomerSegment | "">("");
+  const [hasBalance, setHasBalance] = useState(params.get("filter") === "balance");
+  const [overdue, setOverdue] = useState(params.get("filter") === "overdue");
+  const [ordering, setOrdering] = useState("name");
+  const [paying, setPaying] = useState<CustomerListRow | null>(null);
+  const [exporting, setExporting] = useState(false);
 
+  // Debounced server search (state only set in the timer callback).
   useEffect(() => {
-    load();
-  }, []);
+    const t = setTimeout(() => setSearch(searchInput.trim()), 300);
+    return () => clearTimeout(t);
+  }, [searchInput]);
 
-  const columns: Column<AdminUserShape>[] = [
+  const query: CustomerListQuery = {
+    search,
+    customer_type: tab === "all" ? "" : (tab as CustomerType),
+    status,
+    segment,
+    has_balance: hasBalance,
+    overdue,
+    ordering,
+  };
+  const list = useApi(`customers:${JSON.stringify(query)}`, () => customersApi.list(query));
+  const summary = useApi("receivables-summary", customersApi.receivablesSummary);
+
+  const filtersActive = !!(search || status || segment || hasBalance || overdue);
+  const rows = list.data ?? [];
+  const shownBalance = rows.reduce((s, r) => s + num(r.balance), 0);
+
+  function clearFilters() {
+    setSearchInput("");
+    setSearch("");
+    setStatus("");
+    setSegment("");
+    setHasBalance(false);
+    setOverdue(false);
+  }
+
+  const columns: Column<CustomerListRow>[] = [
+    {
+      key: "number",
+      header: "Number",
+      sortable: true,
+      accessor: (r) => r.customer_number,
+      render: (r) => (
+        <Link
+          href={`/admin/customers/${r.id}`}
+          onClick={(e) => e.stopPropagation()}
+          className="text-navy font-medium tabular whitespace-nowrap hover:underline"
+        >
+          {r.customer_number}
+        </Link>
+      ),
+    },
     {
       key: "name",
       header: "Customer",
       sortable: true,
-      accessor: (u) => u.full_name || u.email,
-      render: (u) => (
-        <div className="flex items-center gap-3 min-w-0">
-          <span className="h-9 w-9 shrink-0 rounded-full bg-navy/5 text-navy grid place-items-center text-sm font-medium">
-            {(u.first_name?.[0] || u.email[0]).toUpperCase()}
-          </span>
-          <div className="min-w-0">
-            <p className="font-medium text-navy truncate">
-              {u.full_name || u.email}
-            </p>
-            <p className="text-[11px] text-ink/45 truncate">{u.email}</p>
+      accessor: (r) => r.name.toLowerCase(),
+      render: (r) => (
+        <div className="min-w-0 max-w-[280px]">
+          <p className="text-sm text-navy font-medium truncate">{r.name}</p>
+          <div className="flex items-center gap-2 mt-0.5 min-w-0">
+            <TypeBadge type={r.customer_type} />
+            {r.trade_name && <span className="text-[11px] text-ink/50 truncate">{r.trade_name}</span>}
           </div>
         </div>
+      ),
+    },
+    {
+      key: "contact",
+      header: "Contact",
+      render: (r) => {
+        const c = r.primary_contact;
+        return (
+          <div className="min-w-0 max-w-[220px]">
+            {c?.name && <p className="text-sm text-ink/85 truncate">{c.name}</p>}
+            <p className="text-[12px] text-ink/55 tabular truncate">{c?.phone || r.phone || "—"}</p>
+          </div>
+        );
+      },
+    },
+    {
+      key: "balance",
+      header: "Balance",
+      sortable: true,
+      align: "right",
+      accessor: (r) => num(r.balance),
+      render: (r) => <BalanceCell balance={r.balance} overdue={r.overdue_amount} />,
+    },
+    {
+      key: "credit",
+      header: "Credit limit",
+      sortable: true,
+      align: "right",
+      accessor: (r) => (r.credit_limit === null ? Number.MAX_SAFE_INTEGER : num(r.credit_limit)),
+      render: (r) =>
+        r.credit_limit === null ? (
+          <span className="text-[12px] text-ink/40">No limit</span>
+        ) : (
+          <span
+            className={cn(
+              "tabular text-sm whitespace-nowrap",
+              num(r.balance) > num(r.credit_limit) ? "text-amber-800 font-medium" : "text-ink/75",
+            )}
+            title={num(r.balance) > num(r.credit_limit) ? "Over credit limit" : undefined}
+          >
+            {formatTaka(r.credit_limit)}
+          </span>
+        ),
+    },
+    {
+      key: "last_invoice",
+      header: "Last invoice",
+      sortable: true,
+      accessor: (r) => r.last_invoice_at ?? "",
+      render: (r) => (
+        <span className="text-[12px] text-ink/65 tabular whitespace-nowrap">
+          {r.last_invoice_at ? fmtDay(r.last_invoice_at) : "—"}
+          {r.invoice_count > 0 && <span className="block text-[11px] text-ink/40">{r.invoice_count} invoices</span>}
+        </span>
       ),
     },
     {
       key: "status",
       header: "Status",
       sortable: true,
-      accessor: (u) => u.account_status,
-      render: (u) => <StatusPill status={u.account_status} />,
+      accessor: (r) => r.status,
+      render: (r) => <CustomerStatusBadge status={r.status} />,
     },
     {
-      key: "verified",
-      header: "Verified",
-      sortable: true,
-      accessor: (u) => (u.email_verified ? "yes" : "no"),
-      render: (u) => (
-        <span
-          className={`text-[11px] tracking-[0.18em] uppercase ${
-            u.email_verified ? "text-emerald-700" : "text-ink/40"
-          }`}
-        >
-          {u.email_verified ? "Verified" : "Unverified"}
-        </span>
-      ),
-    },
-    {
-      key: "mfa",
-      header: "MFA",
-      sortable: true,
-      accessor: (u) => (u.mfa_enabled ? "yes" : "no"),
-      render: (u) => (
-        <span
-          className={`text-[11px] tracking-[0.18em] uppercase ${
-            u.mfa_enabled ? "text-emerald-700" : "text-ink/40"
-          }`}
-        >
-          {u.mfa_enabled ? "On" : "Off"}
-        </span>
-      ),
-    },
-    {
-      key: "joined",
-      header: "Joined",
-      sortable: true,
-      accessor: (u) => u.date_joined,
-      render: (u) => (
-        <span className="text-sm text-ink/65">{formatDate(u.date_joined)}</span>
-      ),
-    },
-    {
-      key: "lastLogin",
-      header: "Last login",
-      sortable: true,
-      accessor: (u) => u.last_login ?? "",
-      render: (u) => (
-        <span className="text-sm text-ink/65">
-          {u.last_login ? formatDate(u.last_login) : "—"}
-        </span>
+      key: "actions",
+      header: "",
+      align: "right",
+      render: (r) => (
+        <div className="flex items-center justify-end gap-1" onClick={(e) => e.stopPropagation()}>
+          <button
+            type="button"
+            className={btnCls.icon}
+            onClick={() => setPaying(r)}
+            title="Receive payment"
+            aria-label={`Receive payment from ${r.name}`}
+          >
+            <Wallet size={15} aria-hidden />
+          </button>
+          <Link
+            href={`/admin/customers/${r.id}?tab=statement`}
+            className={btnCls.icon}
+            title="Statement"
+            aria-label={`Statement for ${r.name}`}
+          >
+            <FileText size={15} aria-hidden />
+          </Link>
+        </div>
       ),
     },
   ];
 
-  if (error) {
-    return (
-      <div className="rounded-md bg-rose-50 border border-rose-200 px-4 py-3 text-sm text-rose-700">
-        {error}
-      </div>
-    );
-  }
-
-  if (!users) {
-    return (
-      <div className="grid place-items-center py-20">
-        <Loader2 size={22} className="text-navy/60 animate-spin" />
-      </div>
-    );
-  }
+  const sm = summary.data;
 
   return (
-    <div className="space-y-6">
+    <>
       <PageHeader
         eyebrow="People"
         title="Customers"
-        description="House guests and their account status."
+        description="Factories and individuals you sell to — balances, credit and statements."
         actions={
-          <button
-            onClick={async () => {
-              try {
-                const file = await djangoAdmin.users.exportCsv({
-                  account_type: "customer",
-                  ordering: "-date_joined",
-                });
-                toast.success("Exported", file);
-              } catch (e) {
-                toast.error("Couldn't export", (e as Error).message);
-              }
-            }}
-            className="h-9 px-4 rounded-md border border-[var(--jmn-line)] text-[11px] tracking-[0.18em] uppercase text-ink/65 hover:text-navy hover:border-navy/30 transition-colors flex items-center gap-2"
-          >
-            <Download size={13} /> Export CSV
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={() => {
+                list.reload();
+                summary.reload();
+              }}
+              disabled={list.loading}
+              className={btnCls.secondary}
+            >
+              <RefreshCw size={14} className={list.loading ? "animate-spin" : ""} aria-hidden />
+              Refresh
+            </button>
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={async () => {
+                setExporting(true);
+                try {
+                  const f = await customersApi.exportCsv(query);
+                  toast.success("Exported", f);
+                } catch (e) {
+                  toast.error("Couldn't export", apiErrorMessage(e));
+                } finally {
+                  setExporting(false);
+                }
+              }}
+              className={btnCls.secondary}
+            >
+              <Download size={14} aria-hidden />
+              Export CSV
+            </button>
+            <Link href="/admin/customers/new" className={btnCls.primary}>
+              <Plus size={14} aria-hidden />
+              New customer
+            </Link>
+          </>
         }
       />
 
-      <DataTable<AdminUserShape>
-        rows={users}
-        columns={columns}
-        rowKey={(u) => u.id}
-        searchPlaceholder="Search by name or email…"
-        searchAccessor={(u) => `${u.full_name} ${u.email}`}
-        pageSize={12}
-        emptyTitle="No customers yet."
-        onRowClick={setActive}
-      />
+      {/* KPI strip */}
+      <section aria-label="Receivables summary" className="mb-6 grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <KpiTile
+          label="Total receivable"
+          loading={summary.loading && !sm}
+          value={sm ? formatTaka(sm.total_receivable) : "—"}
+        />
+        <KpiTile
+          label="Overdue"
+          loading={summary.loading && !sm}
+          tone={sm && num(sm.overdue) > 0 ? "danger" : undefined}
+          value={sm ? formatTaka(sm.overdue) : "—"}
+          hint={
+            sm && num(sm.total_receivable) > 0
+              ? `${Math.round((num(sm.overdue) / num(sm.total_receivable)) * 100)}% of receivable`
+              : undefined
+          }
+        />
+        <KpiTile
+          label="Customers with balance"
+          loading={summary.loading && !sm}
+          value={sm ? sm.customers_with_balance.toLocaleString("en-IN") : "—"}
+        />
+        <KpiTile
+          label="New this month"
+          loading={summary.loading && !sm}
+          value={sm ? sm.new_this_month.toLocaleString("en-IN") : "—"}
+        />
+      </section>
+      {summary.error && !sm && (
+        <p className="-mt-4 mb-4 text-[12px] text-ink/45">Summary unavailable: {summary.error}</p>
+      )}
 
-      {active && (
-        <CustomerDrawer
-          user={active}
-          onClose={() => setActive(null)}
-          onChanged={async () => {
-            await load();
-            const fresh = await djangoAdmin.users.get(active.id);
-            setActive(fresh);
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Tabs idBase="cust" label="Customer type" tabs={TABS} value={tab} onChange={setTab} />
+        {list.data && (
+          <p className="text-[12px] text-ink/55 tabular" aria-live="polite">
+            {rows.length.toLocaleString("en-IN")} customers · {formatTaka(shownBalance)} due
+          </p>
+        )}
+      </div>
+
+      {/* Filters */}
+      <div className="mb-4 bg-white border border-[var(--jmn-line)] rounded-lg p-3 flex flex-wrap items-center gap-2">
+        <div className="flex-1 min-w-[240px] flex items-center gap-2 px-3 h-9 rounded-md bg-[#F4F5F7]">
+          <Search size={14} className="text-ink/45" aria-hidden />
+          <input
+            type="search"
+            value={searchInput}
+            onChange={(e) => setSearchInput(e.target.value)}
+            placeholder="Search number, name, phone, email, BIN, contact…"
+            aria-label="Search customers"
+            className="flex-1 bg-transparent outline-none text-sm placeholder:text-ink/40"
+          />
+        </div>
+        <select
+          aria-label="Status"
+          value={status}
+          onChange={(e) => setStatus(e.target.value as CustomerStatus | "")}
+          className={cn(inputCls, "w-auto")}
+        >
+          <option value="">Any status</option>
+          {(Object.keys(CUSTOMER_STATUS_LABEL) as CustomerStatus[]).map((s) => (
+            <option key={s} value={s}>
+              {CUSTOMER_STATUS_LABEL[s]}
+            </option>
+          ))}
+        </select>
+        <select
+          aria-label="Segment"
+          value={segment}
+          onChange={(e) => setSegment(e.target.value as CustomerSegment | "")}
+          className={cn(inputCls, "w-auto")}
+        >
+          <option value="">Any segment</option>
+          {(Object.keys(SEGMENT_LABEL) as CustomerSegment[]).map((s) => (
+            <option key={s} value={s}>
+              {SEGMENT_LABEL[s]}
+            </option>
+          ))}
+        </select>
+        <label className="inline-flex items-center gap-2 h-9 px-3 rounded-md ring-1 ring-[var(--jmn-line)] text-sm text-ink/80 cursor-pointer">
+          <input type="checkbox" checked={hasBalance} onChange={(e) => setHasBalance(e.target.checked)} />
+          Has balance
+        </label>
+        <label className="inline-flex items-center gap-2 h-9 px-3 rounded-md ring-1 ring-[var(--jmn-line)] text-sm text-ink/80 cursor-pointer">
+          <input type="checkbox" checked={overdue} onChange={(e) => setOverdue(e.target.checked)} />
+          Overdue
+        </label>
+        <select
+          aria-label="Sort by"
+          value={ordering}
+          onChange={(e) => setOrdering(e.target.value)}
+          className={cn(inputCls, "w-auto")}
+        >
+          <option value="name">Name A–Z</option>
+          <option value="-balance">Highest balance</option>
+          <option value="-last_invoice_at">Recent invoice</option>
+          <option value="-created_at">Newest</option>
+        </select>
+        {filtersActive && (
+          <button type="button" onClick={clearFilters} className="inline-flex items-center gap-1 h-9 px-2 text-[12px] text-ink/60 hover:text-navy">
+            <X size={13} aria-hidden /> Clear
+          </button>
+        )}
+      </div>
+
+      {list.error && (
+        <div className="mb-4">
+          <ErrorBlock message={`Couldn't load customers: ${list.error}`} onRetry={list.reload} />
+        </div>
+      )}
+
+      {!list.data ? (
+        list.error ? null : (
+          <div className="bg-white border border-[var(--jmn-line)] rounded-lg">
+            <LoadingBlock label="Loading customers" />
+          </div>
+        )
+      ) : (
+        <div className={cn("transition-opacity", list.loading && "opacity-60")} aria-busy={list.loading}>
+          <DataTable<CustomerListRow>
+            rows={rows}
+            columns={columns}
+            rowKey={(r) => r.id}
+            searchable={false}
+            pageSize={25}
+            emptyTitle={filtersActive ? "No customers match these filters." : "No customers yet."}
+            emptyDescription={
+              filtersActive
+                ? "Try clearing a filter or searching by phone."
+                : "Add the factories and people you sell to, then track what they owe."
+            }
+            emptyAction={
+              filtersActive ? (
+                <button type="button" onClick={clearFilters} className={btnCls.secondary}>
+                  Clear filters
+                </button>
+              ) : (
+                <Link href="/admin/customers/new" className={btnCls.primary}>
+                  <Plus size={14} aria-hidden /> New customer
+                </Link>
+              )
+            }
+            onRowClick={(r) => router.push(`/admin/customers/${r.id}`)}
+          />
+        </div>
+      )}
+
+      {paying && (
+        <ReceivePaymentDialog
+          customer={paying}
+          onClose={() => setPaying(null)}
+          onDone={() => {
+            setPaying(null);
+            list.reload();
+            summary.reload();
           }}
         />
       )}
-    </div>
-  );
-}
-
-function CustomerDrawer({
-  user,
-  onClose,
-  onChanged,
-}: {
-  user: AdminUserShape;
-  onClose: () => void;
-  onChanged: () => Promise<void>;
-}) {
-  const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-
-  async function run(key: string, fn: () => Promise<unknown>) {
-    setBusy(key);
-    setError(null);
-    try {
-      await fn();
-      await onChanged();
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  const isLocked = user.account_status === "locked";
-  const isSuspended = user.account_status === "suspended";
-
-  return (
-    <div
-      className="fixed inset-0 z-[80] bg-navy/40 backdrop-blur-sm flex justify-end"
-      onClick={onClose}
-    >
-      <div
-        className="bg-white w-full max-w-md h-full overflow-y-auto"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="px-6 py-5 border-b border-[var(--jmn-line)] flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <span className="h-12 w-12 rounded-full bg-navy text-cream grid place-items-center text-lg font-medium">
-              {(user.first_name?.[0] || user.email[0]).toUpperCase()}
-            </span>
-            <div className="min-w-0">
-              <p className="font-display text-xl text-navy truncate">
-                {user.full_name || user.email}
-              </p>
-              <p className="text-[11px] text-ink/55 truncate">{user.email}</p>
-            </div>
-          </div>
-          <button
-            onClick={onClose}
-            aria-label="Close"
-            className="h-9 w-9 grid place-items-center rounded-md hover:bg-[#F4F5F7] transition-colors"
-          >
-            <X size={18} />
-          </button>
-        </div>
-
-        <div className="px-6 py-5 border-b border-[var(--jmn-line)] space-y-4 text-sm">
-          <Row label="Status" value={<StatusPill status={user.account_status} />} />
-          <Row label="Type" value={<span className="capitalize">{user.account_type}</span>} />
-          <Row
-            label="Email verified"
-            value={
-              <span
-                className={`text-[11px] tracking-[0.18em] uppercase ${
-                  user.email_verified ? "text-emerald-700" : "text-ink/45"
-                }`}
-              >
-                {user.email_verified ? "Verified" : "Unverified"}
-              </span>
-            }
-          />
-          <Row label="MFA" value={user.mfa_enabled ? "Enabled" : "Disabled"} />
-          <Row label="Joined" value={formatDate(user.date_joined)} />
-          {user.last_login && (
-            <Row label="Last login" value={formatDate(user.last_login)} />
-          )}
-        </div>
-
-        <div className="px-6 py-5 space-y-2">
-          <p className="text-[10px] tracking-[0.3em] uppercase text-ink/55 mb-2">
-            Actions
-          </p>
-
-          {isLocked ? (
-            <ActionButton
-              icon={<Unlock size={14} />}
-              label="Unlock account"
-              tone="emerald"
-              busy={busy === "unlock"}
-              onClick={() => run("unlock", () => djangoAdmin.users.unlock(user.id))}
-            />
-          ) : (
-            <ActionButton
-              icon={<Lock size={14} />}
-              label="Lock account"
-              busy={busy === "lock"}
-              onClick={() => run("lock", () => djangoAdmin.users.lock(user.id))}
-            />
-          )}
-
-          {isSuspended ? (
-            <ActionButton
-              icon={<CheckCircle2 size={14} />}
-              label="Reactivate account"
-              tone="emerald"
-              busy={busy === "reactivate"}
-              onClick={() =>
-                run("reactivate", () => djangoAdmin.users.reactivate(user.id))
-              }
-            />
-          ) : (
-            <ActionButton
-              icon={<Ban size={14} />}
-              label="Suspend account"
-              tone="rose"
-              busy={busy === "suspend"}
-              onClick={() => run("suspend", () => djangoAdmin.users.suspend(user.id))}
-            />
-          )}
-
-          <ActionButton
-            icon={<KeyRound size={14} />}
-            label="Force password reset on next login"
-            busy={busy === "force-reset"}
-            onClick={() =>
-              run("force-reset", () =>
-                djangoAdmin.users.forcePasswordReset(user.id),
-              )
-            }
-          />
-
-          {error && <p className="text-sm text-rose-700 mt-2">{error}</p>}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-function Row({ label, value }: { label: string; value: React.ReactNode }) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <span className="text-[11px] tracking-[0.18em] uppercase text-ink/55">
-        {label}
-      </span>
-      <span className="text-sm text-navy">{value}</span>
-    </div>
-  );
-}
-
-function ActionButton({
-  icon,
-  label,
-  tone,
-  busy,
-  onClick,
-}: {
-  icon: React.ReactNode;
-  label: string;
-  tone?: "rose" | "emerald";
-  busy?: boolean;
-  onClick: () => void;
-}) {
-  const toneClass =
-    tone === "rose"
-      ? "border-rose-200 text-rose-700 hover:bg-rose-50"
-      : tone === "emerald"
-      ? "border-emerald-200 text-emerald-700 hover:bg-emerald-50"
-      : "border-[var(--jmn-line)] text-navy hover:bg-[#F4F5F7]";
-  return (
-    <button
-      onClick={onClick}
-      disabled={busy}
-      className={`w-full flex items-center gap-3 px-4 py-2.5 rounded-md border text-sm transition-colors disabled:opacity-50 ${toneClass}`}
-    >
-      {icon}
-      <span>{busy ? "Working…" : label}</span>
-    </button>
+    </>
   );
 }
