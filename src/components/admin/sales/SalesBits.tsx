@@ -45,6 +45,7 @@ const PAYMENT_TONE: Record<string, string> = {
   pending: "bg-amber-50 text-amber-800 ring-amber-200",
   authorized: "bg-blue-50 text-blue-700 ring-blue-200",
   paid: "bg-emerald-50 text-emerald-700 ring-emerald-200",
+  partially_paid: "bg-indigo-50 text-indigo-700 ring-indigo-200",
   failed: "bg-rose-50 text-rose-700 ring-rose-200",
   refunded: "bg-ink/5 text-ink/65 ring-ink/15",
   partially_refunded: "bg-ink/5 text-ink/65 ring-ink/15",

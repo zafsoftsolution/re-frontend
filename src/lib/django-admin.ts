@@ -1199,7 +1199,11 @@ export interface SalesFreeTextLineInput extends SalesLineCommonInput {
 export type SalesOrderLineInput = SalesCatalogLineInput | SalesFreeTextLineInput;
 
 export interface SalesOrderCreateInput {
-  /** Customer account id, or leave null and send the snapshot fields. */
+  /** Customer record (billing party) UUID — see `src/lib/customers.ts`. */
+  customer_id?: string | null;
+  /** Admin override to book for a customer that is on hold / blocked. */
+  override_credit_hold?: boolean;
+  /** Legacy: customer *user account* id, or leave null and send the snapshot fields. */
   customer?: string | null;
   customer_name?: string;
   customer_company?: string;
@@ -1651,6 +1655,13 @@ async function request<T>(path: string, init: RequestInit_ = {}): Promise<T> {
   if (res.status === 204) return undefined as T;
   return (await res.json()) as T;
 }
+
+/**
+ * The authenticated JSON request helper, for feature modules that keep their
+ * own typed fetchers (e.g. `src/lib/customers.ts`). Same auth, refresh-retry
+ * and DRF error flattening as every `djangoAdmin.*` call.
+ */
+export { request as adminRequest };
 
 /**
  * Fetch a streaming CSV and trigger a browser download. Shared by every
