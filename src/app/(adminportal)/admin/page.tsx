@@ -12,6 +12,7 @@ import SalesChart from "@/components/admin/SalesChart";
 import StatusPill from "@/components/admin/StatusPill";
 import EmptyState from "@/components/admin/EmptyState";
 import QuotesDashboardPanel from "@/components/admin/quotes/QuotesDashboardPanel";
+import ReceivablesPanel from "@/components/admin/customers/ReceivablesPanel";
 import type { QuoteStatsShape } from "@/lib/django-admin";
 
 export default function AdminDashboard() {
@@ -77,6 +78,8 @@ export default function AdminDashboard() {
       />
 
       {quoteStats && <QuotesDashboardPanel stats={quoteStats} />}
+
+      <ReceivablesPanel />
 
       {/* KPIs */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-4">

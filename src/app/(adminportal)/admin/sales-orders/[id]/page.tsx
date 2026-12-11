@@ -57,6 +57,8 @@ import {
   paymentMethodLabel,
 } from "@/components/admin/sales/SalesBits";
 import CreateSourcingPosDialog from "@/components/admin/sales/CreateSourcingPosDialog";
+import ReceivePaymentDialog from "@/components/admin/customers/ReceivePaymentDialog";
+import { daysPastDue, fmtDay, salesOrderReceivable } from "@/lib/customers";
 import { productIdentLine } from "@/lib/admin/products";
 import { cn } from "@/lib/utils";
 
@@ -102,6 +104,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
 
   const [sourcingOpen, setSourcingOpen] = useState(false);
   const [markPaidOpen, setMarkPaidOpen] = useState(false);
+  const [receiveOpen, setReceiveOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
 
@@ -223,6 +226,9 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
   const canDeliver = !cancelled && held > 0;
   const canSource = !cancelled && unsourced > 0;
   const isPaid = so.payment_status === "paid";
+  const rec = salesOrderReceivable(so);
+  const canReceive = !cancelled && !isPaid && !!rec.customerRef;
+  const overdueDays = rec.balance_due > 0 ? daysPastDue(rec.due_date) : 0;
 
   return (
     <>
@@ -266,12 +272,13 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
           held={held}
           onSource={() => setSourcingOpen(true)}
           onDeliver={startDeliver}
-          onMarkPaid={() => setMarkPaidOpen(true)}
+          onMarkPaid={() => (canReceive ? setReceiveOpen(true) : setMarkPaidOpen(true))}
+          payLabel={canReceive ? "Receive payment" : "Mark paid"}
         />
       )}
 
       {/* KPI strip */}
-      <section className="mb-6 grid grid-cols-2 md:grid-cols-4 gap-3">
+      <section className="mb-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-5 gap-3">
         <KPI
           label="Total"
           value={
@@ -322,6 +329,32 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
                 <span className="text-xs text-ink/55 font-normal ml-1.5">{marginPct.toFixed(1)}%</span>
               )}
             </span>
+          }
+        />
+        <KPI
+          label="Balance due"
+          value={
+            <div className="w-full">
+              <span
+                className={cn(
+                  "text-lg font-semibold tabular",
+                  rec.balance_due <= 0 ? "text-emerald-700" : overdueDays > 0 ? "text-rose-700" : "text-navy",
+                )}
+              >
+                {fmtMoney(rec.balance_due, CCY)}
+              </span>
+              <p className="text-[11px] text-ink/55 tabular">
+                Paid {fmtMoney(rec.amount_paid, CCY)}
+                {rec.due_date && rec.balance_due > 0 && (
+                  <>
+                    {" · "}
+                    <span className={overdueDays > 0 ? "text-rose-700" : undefined}>
+                      {overdueDays > 0 ? `${overdueDays}d overdue` : `due ${fmtDay(rec.due_date)}`}
+                    </span>
+                  </>
+                )}
+              </p>
+            </div>
           }
         />
         <KPI
@@ -584,10 +617,19 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
                 onClick={() => setSourcingOpen(true)}
               />
             )}
+            {canReceive && (
+              <ActionBtn
+                icon={<Wallet size={14} />}
+                label="Receive payment"
+                hint={`${fmtMoney(rec.balance_due, CCY)} due · money receipt`}
+                primary={so.fulfilment_status === "delivered"}
+                onClick={() => setReceiveOpen(true)}
+              />
+            )}
             {!cancelled && !isPaid && (
               <ActionBtn
                 icon={<Wallet size={14} />}
-                label="Mark paid"
+                label={canReceive ? "Mark paid in full" : "Mark paid"}
                 hint="Stock is not touched"
                 busy={busy === "paid"}
                 onClick={() => setMarkPaidOpen(true)}
@@ -649,7 +691,24 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
           {/* DETAILS */}
           <section className="bg-white border border-[var(--jmn-line)] rounded-lg p-5 space-y-3 text-sm">
             <h2 className="text-[10px] tracking-[0.3em] uppercase text-gold">Details</h2>
-            <Meta label="Customer" value={so.customer.name || "Walk-in"} />
+            <Meta
+              label="Customer"
+              value={
+                rec.customerRef ? (
+                  <Link href={`/admin/customers/${rec.customerRef.id}`} className="text-navy hover:underline">
+                    {rec.customerRef.name || so.customer.company || so.customer.name}
+                    {rec.customerRef.customer_number && (
+                      <span className="block text-[11px] text-ink/45 tabular">{rec.customerRef.customer_number}</span>
+                    )}
+                  </Link>
+                ) : (
+                  so.customer.name || "Walk-in"
+                )
+              }
+            />
+            {rec.customerRef && so.customer.name && so.customer.name !== rec.customerRef.name && (
+              <Meta label="Attn" value={so.customer.name} />
+            )}
             {so.customer.company && <Meta label="Company" value={so.customer.company} />}
             {so.customer.phone && <Meta label="Phone" value={so.customer.phone} />}
             {so.customer.email && <Meta label="Email" value={<span className="break-all">{so.customer.email}</span>} />}
@@ -659,6 +718,16 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
             <Meta label="Method" value={paymentMethodLabel(so.payment_method)} />
             <Meta label="Invoice" value={so.invoice_number ?? "Not issued"} />
             {so.invoiced_at && <Meta label="Invoiced" value={fmtDate(so.invoiced_at)} />}
+            {rec.due_date && <Meta label="Due date" value={fmtDay(rec.due_date)} />}
+            <Meta label="Amount paid" value={<span className="tabular">{fmtMoney(rec.amount_paid, CCY)}</span>} />
+            <Meta
+              label="Balance due"
+              value={
+                <span className={cn("tabular", rec.balance_due > 0 && overdueDays > 0 && "text-rose-700")}>
+                  {fmtMoney(rec.balance_due, CCY)}
+                </span>
+              }
+            />
             {so.paid_at && <Meta label="Paid" value={fmtDate(so.paid_at)} />}
             {so.delivered_at && <Meta label="Delivered" value={fmtDate(so.delivered_at)} />}
           </section>
@@ -760,6 +829,19 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
         />
       )}
 
+      {receiveOpen && rec.customerRef && (
+        <ReceivePaymentDialog
+          customer={rec.customerRef}
+          focusOrderId={so.id}
+          defaultAmount={rec.balance_due}
+          onClose={() => setReceiveOpen(false)}
+          onDone={async () => {
+            setReceiveOpen(false);
+            await load();
+          }}
+        />
+      )}
+
       {cancelOpen && (
         <CancelDialog
           busy={busy === "cancel"}
@@ -814,6 +896,7 @@ function StatusCallout({
   onSource,
   onDeliver,
   onMarkPaid,
+  payLabel = "Mark paid",
 }: {
   so: SalesOrderShape;
   unsourced: number;
@@ -821,6 +904,7 @@ function StatusCallout({
   onSource: () => void;
   onDeliver: () => void;
   onMarkPaid: () => void;
+  payLabel?: string;
 }) {
   const btnCls =
     "shrink-0 inline-flex items-center gap-2 h-9 px-4 rounded-md bg-navy text-cream text-xs font-medium hover:opacity-90";
@@ -940,7 +1024,7 @@ function StatusCallout({
           {!paid && (
             <button type="button" onClick={onMarkPaid} className={btnCls}>
               <Wallet size={13} />
-              Mark paid
+              {payLabel}
             </button>
           )}
         </div>
