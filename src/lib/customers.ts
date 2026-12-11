@@ -645,6 +645,8 @@ export function normalizeCustomer(v: unknown): CustomerDetail {
   const status = row.status;
   return {
     ...row,
+    // The detail endpoint carries the invoice count inside `kpis`.
+    invoice_count: num(pick(k, "invoice_count") ?? o.invoice_count),
     balance,
     overdue_amount: overdue,
     credit_limit: creditLimit,

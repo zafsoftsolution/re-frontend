@@ -77,7 +77,12 @@ export default function ReceivePaymentDialog({
     customersApi.invoices(customer!.id, "open"),
   );
   const invoices = sortOldestFirst((inv.data ?? []).filter((i) => num(i.balance) > 0));
-  const openTotal = invoices.reduce((s, i) => s + num(i.balance), 0);
+  const invoiceTotal = invoices.reduce((s, i) => s + num(i.balance), 0);
+  // Account-level credits (unlinked credit notes, returns, advances) lower what
+  // the customer actually owes below the sum of open invoice remainders.
+  const accountBalance = customer && "balance" in customer ? num(customer.balance) : null;
+  const openTotal =
+    accountBalance !== null && accountBalance >= 0 ? Math.min(invoiceTotal, accountBalance) : invoiceTotal;
 
   const amt = num(amount);
   const autoPreview = autoAllocate(invoices, amt);
