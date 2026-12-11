@@ -24,6 +24,7 @@ import {
   productIdentLine,
   type AdminProductRow,
 } from "@/lib/admin/products";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 
 /** Spare parts: no colour/size variants (arrays are always present, empty). */
 type AdminProduct = AdminProductRow;
@@ -372,13 +373,7 @@ export default function AdminOrderCreate({
                     />
                   </Field>
                   <Field label="Phone">
-                    <input
-                      type="tel"
-                      value={guestPhone}
-                      onChange={(e) => setGuestPhone(e.target.value)}
-                      placeholder="+1 555 0100"
-                      className={INPUT}
-                    />
+                    <PhoneInput value={guestPhone} onChange={setGuestPhone} inputClassName={INPUT} aria-label="Phone" />
                   </Field>
                 </div>
               </>
@@ -794,7 +789,7 @@ function AddressFields({
         <input value={value.company} onChange={set("company")} className={INPUT} />
       </Field>
       <Field label="Phone">
-        <input value={value.phone} onChange={set("phone")} className={INPUT} />
+        <PhoneInput value={value.phone} onChange={(phone) => onChange({ ...value, phone })} inputClassName={INPUT} aria-label="Phone" />
       </Field>
       <div className="sm:col-span-2">
         <Field label="Address line 1">

@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Banknote, Check, Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -13,6 +13,7 @@ import { inputClass } from "@/components/ui/Input";
 import { buttonClass } from "@/components/ui/button-styles";
 import { describedBy, FormField, FormSection, selectClass, textareaClass } from "@/components/rfq/FormField";
 import { cn } from "@/lib/utils";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { moveToQuote, unitPrice, useLiveLines } from "./live-cart";
 
 type Coupon = { valid: boolean; code?: string; type?: string; value?: number | null; minSpend?: number | null; maxDiscount?: number | null };
@@ -52,6 +53,7 @@ export function CheckoutForm({
 
   const {
     register,
+    control,
     handleSubmit,
     formState: { errors, isSubmitting },
   } = useForm<CheckoutInput, unknown, CheckoutValues>({
@@ -152,7 +154,25 @@ export function CheckoutForm({
         <FormSection index="01" id={`${uid}-c`} title={t("contactTitle")}>
           <div className="grid gap-5 sm:grid-cols-2">
             {field("name", t("field.name"), { autoComplete: "name" })}
-            {field("phone", t("field.phone"), { type: "tel", inputMode: "tel", autoComplete: "tel", placeholder: "01XXX-XXXXXX", className: "re-mono" }, { hint: t("hint.phone") })}
+            <FormField id={`${uid}-phone`} label={t("field.phone")} hint={t("hint.phone")} error={err("phone")}>
+              <Controller
+            control={control}
+            name="phone"
+            render={({ field }) => (
+              <PhoneInput
+                id={`${uid}-phone`}
+                name={field.name}
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                required
+                invalid={Boolean(errors.phone)}
+                aria-describedby={describedBy(`${uid}-phone`, err("phone"), true)}
+                inputClassName={cn(inputClass, "re-mono")}
+              />
+            )}
+          />
+            </FormField>
             {field("email", t("field.email"), { type: "email", inputMode: "email", autoComplete: "email" }, { optional: true, hint: t("hint.email") })}
           </div>
         </FormSection>

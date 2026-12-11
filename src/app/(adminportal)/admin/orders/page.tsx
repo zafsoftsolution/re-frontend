@@ -13,6 +13,7 @@ import StatusPill from "@/components/admin/StatusPill";
 import AdminOrderCreate from "@/components/admin/AdminOrderCreate";
 import CreateOrderReturn from "@/components/admin/CreateOrderReturn";
 import { variantLabel } from "@/lib/admin/products";
+import { formatPhone } from "@/lib/phone";
 
 interface AdminOrder {
   id: string;
@@ -697,7 +698,7 @@ function AddressBlock({ address }: { address: Record<string, string> }) {
         {address.state ? `, ${address.state}` : ""} {address.postcode}
       </p>
       <p>{address.country}</p>
-      {address.phone && <p className="mt-2 text-ink/55">{address.phone}</p>}
+      {address.phone && <p className="mt-2 text-ink/55">{formatPhone(address.phone)}</p>}
     </div>
   );
 }

@@ -53,7 +53,7 @@ describe("BD phone", () => {
 describe("RFQ schemas", () => {
   it("accepts a phone-only contact and normalises the phone", () => {
     const r = rfqContactSchema.parse({ phone: "+880 1811 000111" });
-    expect(r.phone).toBe("01811000111");
+    expect(r.phone).toBe("+8801811000111");
     expect(r.preferredContact).toBe("whatsapp");
     expect(r.email).toBe("");
   });
@@ -67,6 +67,10 @@ describe("RFQ schemas", () => {
     expect(errs.binNumber).toBe("bin_invalid");
   });
 
+  it("accepts foreign numbers (country-code picker) as E.164", () => {
+    expect(rfqContactSchema.parse({ phone: "+86 138 0013 8000" }).phone).toBe("+8613800138000");
+    expect(rfqContactSchema.parse({ phone: "০১৭১১১২৩৪৫৬" }).phone).toBe("+8801711123456");
+  });
   it("requires a phone", () => {
     expect(fieldErrors(rfqContactSchema.safeParse({ phone: "  " }).error!).phone).toBe("phone_required");
   });
@@ -184,7 +188,7 @@ describe("route-handler forwarding helpers", () => {
     const contact = rfqContactSchema.parse({ phone: "01711123456", companyName: "ABC Knit" });
     const file = new File(["x"], "photo.png", { type: "image/png" });
     const fd = djangoRfqBody(contact, [rfqItemSchema.parse({ productSlug: "hook-ddl", quantity: 2 })], [file], "bn");
-    expect(fd.get("phone")).toBe("01711123456");
+    expect(fd.get("phone")).toBe("+8801711123456");
     expect(fd.get("company_name")).toBe("ABC Knit");
     expect(fd.get("locale")).toBe("bn");
     expect(fd.get("website")).toBe("");
@@ -217,7 +221,7 @@ describe("guest checkout body", () => {
     const v = checkoutSchema.parse({ name: "Rahim Uddin", phone: "+8801711123456", division: "dhaka", district: "Gazipur", area: "Konabari", street: "Plot 12" });
     const body = guestCheckoutBody(v, [{ id: "0d3f64ac-d69e-4581-a973-1fc684c57f7b", qty: 2 }]);
     expect(body).toMatchObject({
-      customer_phone: "01711123456",
+      customer_phone: "+8801711123456",
       payment_method: "cod",
       currency: "BDT",
       items: [{ product: "0d3f64ac-d69e-4581-a973-1fc684c57f7b", quantity: 2 }],

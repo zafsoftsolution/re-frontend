@@ -68,6 +68,7 @@ import {
   productIdentLine,
   type AdminProductRow,
 } from "@/lib/admin/products";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Types + line maths
@@ -551,13 +552,7 @@ export default function NewSalesOrderPage() {
                   />
                 </Field>
                 <Field label="Phone">
-                  <input
-                    type="tel"
-                    value={customerPhone}
-                    onChange={(e) => setCustomerPhone(e.target.value)}
-                    className="input tabular"
-                    autoComplete="off"
-                  />
+                  <PhoneInput value={customerPhone} onChange={setCustomerPhone} inputClassName="input" aria-label="Phone" />
                 </Field>
                 <Field label="Email">
                   <input

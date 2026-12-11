@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useRef, useState, type DragEvent } from "react";
-import { useForm, useWatch, type Resolver } from "react-hook-form";
+import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";
 import { Camera, FileSpreadsheet, FileText, ImageIcon, Loader2, Minus, Plus, Trash2, Upload, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
@@ -15,6 +15,7 @@ import { clampQty, qtyDraft } from "@/lib/qty";
 import { inputClass } from "@/components/ui/Input";
 import { buttonClass } from "@/components/ui/button-styles";
 import { cn } from "@/lib/utils";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 import { whatsappHref } from "@/lib/format";
 import { describedBy, FormField, FormSection, selectClass, textareaClass } from "./FormField";
 import { RfqProgress } from "./RfqProgress";
@@ -458,18 +459,23 @@ export function RfqForm({ whatsapp }: { whatsapp: string }) {
         <FormSection index="03" id={`${uid}-contact`} anchor="rfq-contact" title={t("contactTitle")} lead={t("contactLead")}>
           <div className="grid gap-5 sm:grid-cols-2">
             <FormField id={`${uid}-phone`} label={t("field.phone")} hint={t("hint.phone")} error={err("phone")}>
-              <input
+<Controller
+            control={control}
+            name="phone"
+            render={({ field }) => (
+              <PhoneInput
                 id={`${uid}-phone`}
-                type="tel"
-                inputMode="tel"
-                autoComplete="tel"
+                name={field.name}
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
                 required
-                placeholder="01XXX-XXXXXX"
-                aria-invalid={Boolean(errors.phone)}
+                invalid={Boolean(errors.phone)}
                 aria-describedby={describedBy(`${uid}-phone`, err("phone"), true)}
-                className={cn(inputClass, big, "re-mono max-md:text-[1.0625rem]")}
-                {...register("phone")}
+                inputClassName={cn(inputClass, big, "re-mono max-md:text-[1.0625rem]")}
               />
+            )}
+          />
             </FormField>
             <FormField id={`${uid}-name`} label={t("field.contactName")} optional optionalLabel={t("optional")} error={err("contact_name")}>
               <input id={`${uid}-name`} autoComplete="name" className={cn(inputClass, big)} aria-invalid={Boolean(errors.contact_name)} {...register("contact_name")} />

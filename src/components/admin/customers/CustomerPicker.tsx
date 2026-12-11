@@ -13,6 +13,7 @@ import { customersApi, num, type CustomerListRow } from "@/lib/customers";
 import { formatTaka } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import { CustomerStatusBadge, TypeBadge } from "./CustomerBits";
+import { formatPhone } from "@/lib/phone";
 
 export default function CustomerPicker({
   value,
@@ -93,7 +94,7 @@ export default function CustomerPicker({
           <p className="text-sm text-navy truncate">
             {value.name}
             <span className="text-[11px] text-ink/45 ml-2 tabular">{value.customer_number}</span>
-            {value.phone && <span className="text-[11px] text-ink/45 ml-2 tabular">{value.phone}</span>}
+            {value.phone && <span className="text-[11px] text-ink/45 ml-2 tabular">{formatPhone(value.phone)}</span>}
           </p>
         </div>
         {!disabled && (
@@ -222,7 +223,7 @@ export default function CustomerPicker({
                     <span className="block text-[11px] text-ink/50 truncate tabular">
                       {c.customer_number}
                       {c.trade_name ? ` · ${c.trade_name}` : ""}
-                      {c.phone ? ` · ${c.phone}` : ""}
+                      {c.phone ? ` · ${formatPhone(c.phone)}` : ""}
                       {c.primary_contact?.name ? ` · ${c.primary_contact.name}` : ""}
                     </span>
                   </span>

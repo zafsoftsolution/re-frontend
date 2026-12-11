@@ -1,7 +1,7 @@
 "use client";
 
 import { useId, useState } from "react";
-import { useForm } from "react-hook-form";
+import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Check, Loader2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -10,6 +10,7 @@ import { inputClass } from "@/components/ui/Input";
 import { buttonClass } from "@/components/ui/button-styles";
 import { describedBy, FormField, selectClass, textareaClass } from "@/components/rfq/FormField";
 import { cn } from "@/lib/utils";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 
 /** Short contact form → /api/contact → Django /api/site/contact/. Native POST without JS. */
 export function ContactForm() {
@@ -20,6 +21,7 @@ export function ContactForm() {
   const [errorText, setErrorText] = useState("");
   const {
     register,
+    control,
     handleSubmit,
     reset,
     formState: { errors, isSubmitting },
@@ -74,7 +76,23 @@ export function ContactForm() {
           <input id={`${uid}-name`} autoComplete="name" required aria-invalid={Boolean(errors.name)} aria-describedby={describedBy(`${uid}-name`, err("name"))} className={inputClass} {...register("name")} />
         </FormField>
         <FormField id={`${uid}-phone`} label={t("field.phone")} error={err("phone")}>
-          <input id={`${uid}-phone`} type="tel" inputMode="tel" autoComplete="tel" required placeholder="01XXX-XXXXXX" aria-invalid={Boolean(errors.phone)} aria-describedby={describedBy(`${uid}-phone`, err("phone"))} className={cn(inputClass, "re-mono")} {...register("phone")} />
+          <Controller
+            control={control}
+            name="phone"
+            render={({ field }) => (
+              <PhoneInput
+                id={`${uid}-phone`}
+                name={field.name}
+                value={field.value}
+                onChange={field.onChange}
+                onBlur={field.onBlur}
+                required
+                invalid={Boolean(errors.phone)}
+                aria-describedby={describedBy(`${uid}-phone`, err("phone"))}
+                inputClassName={cn(inputClass, "re-mono")}
+              />
+            )}
+          />
         </FormField>
         <FormField id={`${uid}-email`} label={t("field.email")} hint={t("hint.email")} error={err("email")}>
           <input id={`${uid}-email`} type="email" inputMode="email" autoComplete="email" required aria-invalid={Boolean(errors.email)} aria-describedby={describedBy(`${uid}-email`, err("email"), true)} className={inputClass} {...register("email")} />

@@ -36,6 +36,7 @@ import PageHeader from "@/components/admin/PageHeader";
 import EmptyState from "@/components/admin/EmptyState";
 import QuoteStatusPill from "./QuoteStatusPill";
 import { cn } from "@/lib/utils";
+import { formatPhone } from "@/lib/phone";
 
 const PAGE_SIZE = 25; // backend PageNumberPagination default
 
@@ -353,7 +354,7 @@ export default function QuotesInbox() {
                         )}
                       </td>
                       <td className="px-4 py-3 whitespace-nowrap">
-                        <span className="part-no text-[13px] text-navy">{q.phone}</span>
+                        <span className="part-no text-[13px] text-navy">{formatPhone(q.phone)}</span>
                         <span className="block text-[11px] text-ink/55">
                           Prefers {PREFERRED_CONTACT_LABEL[q.preferred_contact] ?? q.preferred_contact}
                         </span>
