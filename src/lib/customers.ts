@@ -1294,24 +1294,7 @@ export function fmtDay(s: string | null | undefined): string {
   return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
 }
 
-// ─── Phone (Bangladesh) ─────────────────────────────────────────────────────
-
-/**
- * Accepts 01XXXXXXXXX, +8801XXXXXXXXX, 8801XXXXXXXXX (spaces / dashes
- * ignored) for mobiles, and 0 + 8–10 digit land lines (02-…, 031-…).
- */
-export function isValidBDPhone(raw: string): boolean {
-  const d = raw.replace(/[\s\-().]/g, "").replace(/^\+/, "");
-  if (/^(880)?01[3-9]\d{8}$/.test(d)) return true;
-  if (/^(880)?0[2-9]\d{6,9}$/.test(d)) return true;
-  return false;
-}
-
-/** Canonical 01XXXXXXXXX form for display / duplicate checks. */
-export function normalizeBDPhone(raw: string): string {
-  const d = raw.replace(/[\s\-().]/g, "").replace(/^\+/, "");
-  return d.startsWith("880") ? d.slice(2) : d;
-}
+// Phones: see `@/lib/phone` (E.164 storage, country-code input).
 
 // ─── Data hook ──────────────────────────────────────────────────────────────
 

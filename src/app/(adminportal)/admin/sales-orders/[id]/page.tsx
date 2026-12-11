@@ -61,6 +61,7 @@ import ReceivePaymentDialog from "@/components/admin/customers/ReceivePaymentDia
 import { daysPastDue, fmtDay, salesOrderReceivable } from "@/lib/customers";
 import { productIdentLine } from "@/lib/admin/products";
 import { cn } from "@/lib/utils";
+import { formatPhone } from "@/lib/phone";
 
 const CCY = "BDT";
 
@@ -710,7 +711,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
               <Meta label="Attn" value={so.customer.name} />
             )}
             {so.customer.company && <Meta label="Company" value={so.customer.company} />}
-            {so.customer.phone && <Meta label="Phone" value={so.customer.phone} />}
+            {so.customer.phone && <Meta label="Phone" value={formatPhone(so.customer.phone)} />}
             {so.customer.email && <Meta label="Email" value={<span className="break-all">{so.customer.email}</span>} />}
             <Meta label="Warehouse" value={so.warehouse?.name ?? "—"} />
             <Meta label="Fulfilment" value={<FulfilmentPill status={so.fulfilment_status} cancelled={cancelled} />} />

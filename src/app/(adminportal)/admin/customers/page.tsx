@@ -42,6 +42,7 @@ import {
   inputCls,
 } from "@/components/admin/customers/CustomerBits";
 import ReceivePaymentDialog from "@/components/admin/customers/ReceivePaymentDialog";
+import { formatPhone } from "@/lib/phone";
 
 type TabKey = "all" | "company" | "individual";
 
@@ -137,7 +138,7 @@ export default function AdminCustomers() {
         return (
           <div className="min-w-0 max-w-[220px]">
             {c?.name && <p className="text-sm text-ink/85 truncate">{c.name}</p>}
-            <p className="text-[12px] text-ink/55 tabular truncate">{c?.phone || r.phone || "—"}</p>
+            <p className="text-[12px] text-ink/55 tabular truncate">{formatPhone(c?.phone || r.phone) || "—"}</p>
           </div>
         );
       },

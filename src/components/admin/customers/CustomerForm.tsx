@@ -5,7 +5,7 @@
  * dialog used from the sales-order builder.
  *
  * Type switch (Individual / Company) changes the field set; phone is
- * validated as a Bangladesh number; a debounced `check-duplicates` call
+ * validated with libphonenumber (any country, Bangladesh default); a debounced `check-duplicates` call
  * shows likely matches with "open existing" links, and an exact phone / BIN
  * clash refused by the server can be overridden with "Create anyway".
  */
@@ -16,6 +16,8 @@ import { AlertTriangle, ExternalLink, Loader2, Plus, Star, Trash2, X } from "luc
 import AdminDialog from "@/components/admin/ui/AdminDialog";
 import { djangoAdmin, type AdminUserShape, type PaginatedResponse } from "@/lib/django-admin";
 import { cn } from "@/lib/utils";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { formatPhone, isValidPhone } from "@/lib/phone";
 import {
   CUSTOMER_STATUS_LABEL,
   EMPTY_ADDRESS,
@@ -24,7 +26,6 @@ import {
   apiFieldErrors,
   customersApi,
   isDuplicateError,
-  isValidBDPhone,
   useApi,
   type CustomerAddress,
   type CustomerContact,
@@ -127,7 +128,7 @@ export function DuplicatePanel({
             </Link>
             <span className="text-[11px] tabular text-amber-900/70">
               {m.customer_number}
-              {m.phone ? ` · ${m.phone}` : ""}
+              {m.phone ? ` · ${formatPhone(m.phone)}` : ""}
               {m.bin_number ? ` · BIN ${m.bin_number}` : ""}
             </span>
             <TypeBadge type={m.customer_type} />
@@ -241,8 +242,8 @@ export default function CustomerForm({
     const e: Record<string, string> = {};
     if (!name.trim()) e.name = type === "company" ? "Legal name is required." : "Name is required.";
     if (!phone.trim()) e.phone = "Phone is required.";
-    else if (!isValidBDPhone(phone)) e.phone = "Enter a Bangladesh number, e.g. 01711-123456.";
-    if (altPhone.trim() && !isValidBDPhone(altPhone)) e.alt_phone = "Not a valid Bangladesh number.";
+    else if (!isValidPhone(phone)) e.phone = "Enter a valid phone number, e.g. 01711-123456.";
+    if (altPhone.trim() && !isValidPhone(altPhone)) e.alt_phone = "Not a valid phone number.";
     if (email.trim() && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) e.email = "Not a valid email.";
     if (creditLimit !== "" && Number(creditLimit) < 0) e.credit_limit = "Can't be negative.";
     if (terms !== "" && (!Number.isInteger(Number(terms)) || Number(terms) < 0))
@@ -251,7 +252,7 @@ export default function CustomerForm({
       e.opening_balance_date = "Date the opening balance applies from.";
     contacts.forEach((c, i) => {
       if (!c.name.trim() && (c.phone.trim() || c.email.trim())) e[`contact-${i}-name`] = "Name required.";
-      if (c.phone.trim() && !isValidBDPhone(c.phone)) e[`contact-${i}-phone`] = "Invalid number.";
+      if (c.phone.trim() && !isValidPhone(c.phone)) e[`contact-${i}-phone`] = "Invalid number.";
     });
     return e;
   }
@@ -389,6 +390,23 @@ export default function CustomerForm({
     </div>
   );
 
+  const phoneField = (key: string, label: string, value: string, set: (v: string) => void, opts: { required?: boolean } = {}) => (
+    <div>
+      <Label htmlFor={fid(key)} required={opts.required}>
+        {label}
+      </Label>
+      <PhoneInput
+        id={fid(key)}
+        value={value}
+        onChange={set}
+        invalid={!!errors[key]}
+        aria-describedby={errors[key] ? fid(`${key}-err`) : undefined}
+        inputClassName={cn(inputCls, errors[key] && "border-rose-400")}
+      />
+      <FieldError id={fid(`${key}-err`)}>{errors[key]}</FieldError>
+    </div>
+  );
+
   const addressFields = (a: CustomerAddress, set: (a: CustomerAddress) => void, prefix: string) => (
     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
       {text(`${prefix}-line1`, "Address line 1", a.line1, (v) => set({ ...a, line1: v }), { className: "sm:col-span-2", placeholder: "House / road / factory" })}
@@ -450,8 +468,8 @@ export default function CustomerForm({
               })}
               {type === "company" &&
                 text("trade_name", "Trade name", tradeName, setTradeName, { hint: "Name on the factory gate, if different" })}
-              {text("phone", "Phone", phone, setPhone, { required: true, type: "tel", inputMode: "tel", placeholder: "01XXXXXXXXX" })}
-              {text("alt_phone", "Alternate phone", altPhone, setAltPhone, { type: "tel", inputMode: "tel" })}
+              {phoneField("phone", "Phone", phone, setPhone, { required: true })}
+              {phoneField("alt_phone", "Alternate phone", altPhone, setAltPhone)}
               {text("email", "Email", email, setEmail, { type: "email", inputMode: "email" })}
               {type === "company"
                 ? text("website", "Website", website, setWebsite, { inputMode: "url" })
@@ -504,7 +522,7 @@ export default function CustomerForm({
                       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
                         {text(`contact-${i}-name`, "Name", c.name, (v) => setContact(c.key, { name: v }))}
                         {text(`contact-${i}-designation`, "Designation", c.designation, (v) => setContact(c.key, { designation: v }))}
-                        {text(`contact-${i}-phone`, "Phone", c.phone, (v) => setContact(c.key, { phone: v }), { type: "tel", inputMode: "tel" })}
+                        {phoneField(`contact-${i}-phone`, "Phone", c.phone, (v) => setContact(c.key, { phone: v }))}
                         {text(`contact-${i}-email`, "Email", c.email, (v) => setContact(c.key, { email: v }), { type: "email" })}
                       </div>
                       <div className="mt-2 flex flex-wrap items-center gap-4 text-[13px] text-ink/75">
@@ -733,7 +751,7 @@ export function QuickCreateCustomerDialog({
     const e: Record<string, string> = {};
     if (!name.trim()) e.name = "Name is required.";
     if (!phone.trim()) e.phone = "Phone is required.";
-    else if (!isValidBDPhone(phone)) e.phone = "Enter a Bangladesh number.";
+    else if (!isValidPhone(phone)) e.phone = "Enter a valid phone number.";
     setErrors(e);
     setSubmitError(null);
     if (Object.keys(e).length) return;
@@ -819,7 +837,7 @@ export function QuickCreateCustomerDialog({
             <Label htmlFor={fid("phone")} required>
               Phone
             </Label>
-            <input id={fid("phone")} type="tel" inputMode="tel" value={phone} onChange={(e) => setPhone(e.target.value)} aria-invalid={!!errors.phone} className={cn(inputCls, "tabular")} placeholder="01XXXXXXXXX" autoComplete="off" />
+            <PhoneInput id={fid("phone")} value={phone} onChange={setPhone} invalid={!!errors.phone} inputClassName={inputCls} />
             <FieldError id={fid("phone-err")}>{errors.phone}</FieldError>
           </div>
           <div>

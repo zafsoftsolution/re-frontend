@@ -8,7 +8,7 @@
  * bn and en share one schema.
  */
 import { z } from "zod";
-import { normalizeBdPhone } from "./phone";
+import { normalizePhone } from "./phone";
 import { isValidSlug } from "@/lib/api/catalog-index";
 
 export const RFQ_MAX_FILES = 5;
@@ -33,13 +33,13 @@ const optionalEmail = z
   .max(254, "too_long")
   .refine((v) => v === "" || z.email().safeParse(v).success, "email_invalid");
 
-/** Required BD phone, normalised to national format ("01711123456"). */
+/** Required phone, any country (default Bangladesh), normalised to E.164 ("+8801711123456"). */
 export const bdPhone = z
   .string()
   .trim()
   .min(1, "phone_required")
-  .refine((v) => normalizeBdPhone(v) !== null, "phone_invalid")
-  .transform((v) => normalizeBdPhone(v) as string);
+  .refine((v) => normalizePhone(v) !== null, "phone_invalid")
+  .transform((v) => normalizePhone(v) as string);
 
 export const PREFERRED_CONTACT = ["whatsapp", "call", "email"] as const;
 

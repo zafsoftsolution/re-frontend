@@ -51,6 +51,7 @@ import AdminDialog, { btn, field } from "@/components/admin/ui/AdminDialog";
 import QuoteStatusPill from "./QuoteStatusPill";
 import ProductLinker from "./ProductLinker";
 import { cn } from "@/lib/utils";
+import { formatPhone } from "@/lib/phone";
 
 /** Statuses mark-quoted accepts (backend QuoteRequestViewSet.mark_quoted). */
 const PRICEABLE: QuoteStatus[] = ["new", "in_review", "quoted", "expired"];
@@ -543,7 +544,7 @@ export default function QuoteDetail({ id }: { id: string }) {
               <dt className="text-ink/60">Phone</dt>
               <dd className="min-w-0">
                 <a href={telLink(q.phone)} className="part-no text-re-blue-text hover:underline break-all">
-                  {q.phone}
+                  {formatPhone(q.phone)}
                 </a>
               </dd>
               <dt className="text-ink/60">Email</dt>
@@ -1122,7 +1123,7 @@ function SendQuoteDialog({
             <textarea value={message} onChange={(e) => setMessage(e.target.value)} rows={4} className={field.textarea} placeholder="Thank you for your enquiry. Please find attached our quotation…" />
           </label>
           <p className={field.hint}>
-            After sending you&apos;ll get a WhatsApp link with the quote summary for {quote.phone}.
+            After sending you&apos;ll get a WhatsApp link with the quote summary for {formatPhone(quote.phone)}.
           </p>
         </div>
       )}

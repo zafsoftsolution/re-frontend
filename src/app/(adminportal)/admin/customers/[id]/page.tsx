@@ -32,6 +32,8 @@ import { PaymentPill } from "@/components/admin/sales/SalesBits";
 import { useConfirm, useToast } from "@/context/FeedbackContext";
 import { formatTaka, telHref } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { PhoneInput } from "@/components/ui/PhoneInput";
+import { formatPhone, isValidPhone } from "@/lib/phone";
 import {
   SEGMENT_LABEL,
   apiErrorMessage,
@@ -40,7 +42,6 @@ import {
   customersApi,
   fmtDay,
   formatAddress,
-  isValidBDPhone,
   num,
   paymentMethodLabel,
   today,
@@ -160,7 +161,7 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
         )}
         {cust.phone && (
           <a href={telHref(cust.phone)} className="inline-flex items-center gap-1 text-[12px] text-ink/65 hover:text-navy tabular">
-            <Phone size={12} aria-hidden /> {cust.phone}
+            <Phone size={12} aria-hidden /> {formatPhone(cust.phone)}
           </a>
         )}
         {cust.email && (
@@ -312,8 +313,8 @@ function OverviewTab({
             label="Phone"
             value={
               <span className="tabular">
-                {c.phone}
-                {c.alt_phone && <span className="block text-ink/55">{c.alt_phone}</span>}
+                {formatPhone(c.phone)}
+                {c.alt_phone && <span className="block text-ink/55">{formatPhone(c.alt_phone)}</span>}
               </span>
             }
           />
@@ -395,7 +396,7 @@ function OverviewTab({
                   </span>
                   {p.phone && (
                     <a href={telHref(p.phone)} className="text-[12px] text-ink/65 hover:text-navy tabular">
-                      {p.phone}
+                      {formatPhone(p.phone)}
                     </a>
                   )}
                 </li>
@@ -823,7 +824,7 @@ function ContactsTab({ customer, onChanged }: { customer: CustomerDetail; onChan
                   )}
                 </p>
                 <p className="text-[12px] text-ink/55">
-                  {[p.designation, p.phone, p.email].filter(Boolean).join(" · ") || "—"}
+                  {[p.designation, formatPhone(p.phone), p.email].filter(Boolean).join(" · ") || "—"}
                 </p>
               </div>
               <div className="flex items-center gap-1">
@@ -895,7 +896,7 @@ function ContactDialog({
   async function save() {
     const e: Record<string, string> = {};
     if (!v.name.trim()) e.name = "Name is required.";
-    if (v.phone.trim() && !isValidBDPhone(v.phone)) e.phone = "Not a valid Bangladesh number.";
+    if (v.phone.trim() && !isValidPhone(v.phone)) e.phone = "Not a valid phone number.";
     setErrors(e);
     if (Object.keys(e).length) return;
     setSaving(true);
@@ -952,7 +953,11 @@ function ContactDialog({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           {f("name", "Name", "text", true)}
           {f("designation", "Designation")}
-          {f("phone", "Phone", "tel")}
+          <div>
+            <Label htmlFor={`${uid}-phone`}>Phone</Label>
+            <PhoneInput id={`${uid}-phone`} value={v.phone} onChange={(phone) => setV({ ...v, phone })} invalid={!!errors.phone} inputClassName={inputCls} />
+            <FieldError id={`${uid}-phone-err`}>{errors.phone}</FieldError>
+          </div>
           {f("email", "Email", "email")}
         </div>
         <div className="flex flex-wrap gap-4 text-sm text-ink/80">

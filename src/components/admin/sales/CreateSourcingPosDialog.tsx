@@ -18,6 +18,7 @@ import {
 } from "@/lib/django-admin";
 import AdminDialog from "@/components/admin/ui/AdminDialog";
 import { useToast } from "@/context/FeedbackContext";
+import { PhoneInput } from "@/components/ui/PhoneInput";
 
 export interface SourcingCandidate {
   order_item: string;
@@ -337,7 +338,7 @@ export function NewSupplierInline({
         </label>
         <label className="block">
           <span className="sr-only">Supplier phone</span>
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="Phone" className="input !h-9" type="tel" />
+          <PhoneInput value={phone} onChange={setPhone} inputClassName="input !h-9" aria-label="Supplier phone" />
         </label>
       </div>
       {err && <p className="text-[12px] text-rose-700">{err}</p>}
