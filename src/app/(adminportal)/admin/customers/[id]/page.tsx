@@ -73,6 +73,7 @@ import {
 import ReceivePaymentDialog from "@/components/admin/customers/ReceivePaymentDialog";
 import { AdjustmentDialog, VoidDialog } from "@/components/admin/customers/ActionDialogs";
 import StatementPanel from "@/components/admin/customers/StatementPanel";
+import LoginAccountCard from "@/components/admin/customers/LoginAccountCard";
 
 type TabKey = "overview" | "invoices" | "payments" | "statement" | "contacts" | "activity";
 const TAB_KEYS: TabKey[] = ["overview", "invoices", "payments", "statement", "contacts", "activity"];
@@ -402,6 +403,8 @@ function OverviewTab({
             </ul>
           )}
         </Card>
+
+        {c.user && <LoginAccountCard userId={c.user} />}
 
         <Card
           title="Recent activity"
