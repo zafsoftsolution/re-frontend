@@ -4,6 +4,8 @@
  * them — every field here must be safe to render when the backend omits it.
  */
 
+import type { QualityGrade } from "@/lib/origin";
+
 export type Availability =
   | "in_stock"
   | "low_stock"
@@ -143,6 +145,10 @@ export interface PartSummary {
   brandName: string;
   /** Parts brand is the genuine/OEM manufacturer. null = unknown. */
   brandIsOem: boolean | null;
+  /** Country of origin, ISO 3166-1 alpha-2 ("TW"); "" = not known. */
+  originCountry: string;
+  /** "genuine" | "oem" | "aftermarket" | "" (not set). Badge only genuine/oem. */
+  qualityGrade: QualityGrade;
   altPartNumbers: string[];
   minOrderQuantity: number;
   priceOnRequest: boolean;
@@ -179,7 +185,7 @@ export interface PartDetail extends PartSummary, SeoFields {
   specifications: [string, string][];
   features: string[];
   category: { slug: string; name: string; parentSlug: string } | null;
-  brand: { slug: string; name: string; isOem: boolean; description: string; logo: string } | null;
+  brand: { slug: string; name: string; isOem: boolean; description: string; logo: string; country: string } | null;
   machineModels: MachineModelSummary[];
   /** Direct parts only — always [] for quote parts (backend empties it too). */
   priceTiers: PriceTier[];

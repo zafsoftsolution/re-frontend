@@ -650,7 +650,9 @@
       "noPhoto": "No photo yet — ask us on WhatsApp for a picture of this part.",
       "brandGenuine": "Genuine part from the original manufacturer.",
       "brandCompatible": "Compatible part made to the OEM specification.",
-      "actions": "Quote this part"
+      "actions": "Quote this part",
+      "origin": "Origin",
+      "brandOem": "OEM part, made for the machine maker."
     },
     "categories": {
       "title": "Parts & devices",
@@ -739,7 +741,11 @@
       "loadMore": "Load more parts",
       "shown": "{shown} of {total} parts shown",
       "emptyQuote": "Request a quote",
-      "emptyCall": "Call"
+      "emptyCall": "Call",
+      "origin": "Origin",
+      "anyOrigin": "Any origin",
+      "grade": "Grade",
+      "anyGrade": "Any grade"
     }
   },
   "cart": {

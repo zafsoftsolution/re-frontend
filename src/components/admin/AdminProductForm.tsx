@@ -16,12 +16,16 @@ import { effectiveSalesMode } from "@/lib/admin/sales-mode";
 import PageHeader from "@/components/admin/PageHeader";
 import AltPartNumbersInput from "@/components/admin/products/AltPartNumbersInput";
 import PriceTiersEditor, { validateTiers, type TierRow } from "@/components/admin/products/PriceTiersEditor";
+import CountrySelect from "@/components/admin/products/CountrySelect";
+import { GRADE_LABEL, countryName, toCountryCode, toQualityGrade, type QualityGrade } from "@/lib/origin";
 
 // ─── Reference-data shapes (raw Django JSON) ─────────────────────────────────
 
 interface Cat { id: string; name: string; slug: string }
 interface PartsBrand {
   id: string; name: string; slug: string; is_oem?: boolean;
+  /** Default origin of this brand's parts (ISO-2). */
+  country?: string;
   machine_brand_slugs?: string[];
 }
 interface MBrand { id: string; name: string; slug: string }
@@ -76,6 +80,8 @@ export default function AdminProductForm({ mode, slug }: Props) {
   const [status, setStatus] = useState("active");
   const [categoryId, setCategoryId] = useState("");
   const [brandId, setBrandId] = useState("");
+  const [origin, setOrigin] = useState("");
+  const [grade, setGrade] = useState<QualityGrade>("");
   // Pricing (internal) + stock
   const [price, setPrice] = useState("");
   const [compareAt, setCompareAt] = useState("");
@@ -127,6 +133,8 @@ export default function AdminProductForm({ mode, slug }: Props) {
       setCategoryId(typeof cat === "object" && cat ? cat.id ?? "" : "");
       const br = p.brand as { id?: string } | string | null;
       setBrandId(typeof br === "object" && br ? br.id ?? "" : "");
+      setOrigin(toCountryCode(p.origin_country));
+      setGrade(toQualityGrade(p.quality_grade));
       setPrice(p.price != null ? String(p.price) : "");
       setCompareAt(p.compare_at_price ? String(p.compare_at_price) : "");
       setCostPrice(p.cost_price ? String(p.cost_price) : "");
@@ -218,6 +226,9 @@ export default function AdminProductForm({ mode, slug }: Props) {
   };
   const changePartsBrand = (bId: string) => {
     setBrandId(bId);
+    // Same rule as the backend: a blank origin takes the brand's country.
+    const brandCountry = toCountryCode(partsBrands.find((b) => b.id === bId)?.country);
+    if (!origin && brandCountry) setOrigin(brandCountry);
     const allowed = new Set(scopeFor(bId).map((b) => b.slug));
     applyMachineBrands(mbSlugs.filter((s) => allowed.has(s)));
   };
@@ -279,6 +290,8 @@ export default function AdminProductForm({ mode, slug }: Props) {
       status,
       category: categoryId,
       brand: brandId || null,
+      origin_country: origin,
+      quality_grade: grade,
       price: Number(price).toFixed(2),
       compare_at_price: compareAt ? Number(compareAt).toFixed(2) : null,
       currency: "BDT",
@@ -400,16 +413,51 @@ export default function AdminProductForm({ mode, slug }: Props) {
           </Card>
 
           <Card title="Compatibility">
-            <Field label="Parts brand (scopes machine brands)">
-              <select className={inputCls} value={brandId} onChange={(e) => changePartsBrand(e.target.value)}>
-                <option value="">— none / universal —</option>
-                {partsBrands.map((b) => (
-                  <option key={b.id} value={b.id}>
-                    {b.name}{b.is_oem ? " (OEM)" : ""}
-                  </option>
+            <div className="grid sm:grid-cols-2 gap-4">
+              <Field label="Parts brand (scopes machine brands)">
+                <select className={inputCls} value={brandId} name="brand" onChange={(e) => changePartsBrand(e.target.value)}>
+                  <option value="">— No brand (identify by origin) —</option>
+                  {partsBrands.map((b) => (
+                    <option key={b.id} value={b.id}>
+                      {b.name}{b.is_oem ? " (OEM)" : ""}{b.country ? ` · ${b.country}` : ""}
+                    </option>
+                  ))}
+                </select>
+              </Field>
+              <div>
+                <label htmlFor="origin-country" className={labelCls}>Country of origin</label>
+                <CountrySelect id="origin-country" value={origin} onChange={setOrigin} />
+                <p className={hintCls}>
+                  {origin
+                    ? brandId
+                      ? `Shown as “${partsBrands.find((b) => b.id === brandId)?.name ?? "Brand"} · Made in ${countryName(origin, "en", { short: true })}”.`
+                      : `No brand — shown to customers as “${countryName(origin, "en", { short: true })} made”.`
+                    : brandId
+                      ? "Blank = the brand's country (if set)."
+                      : "Parts without a brand are identified by where they were made."}
+                </p>
+              </div>
+            </div>
+
+            <fieldset>
+              <legend className={labelCls}>Grade</legend>
+              <div className="grid grid-cols-4 border border-re-steel-300 max-w-xl" role="radiogroup" aria-label="Grade">
+                {(["", "genuine", "oem", "aftermarket"] as const).map((g) => (
+                  <label key={g || "none"} className={cn(
+                    "h-10 grid place-items-center text-[13px] cursor-pointer border-r last:border-r-0 border-re-steel-300 has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-re-blue",
+                    grade === g ? "bg-re-ink text-white font-medium" : "bg-white text-navy hover:bg-re-steel-50",
+                  )}>
+                    <input type="radio" name="quality_grade" value={g} checked={grade === g}
+                      onChange={() => setGrade(g)} className="sr-only" />
+                    {GRADE_LABEL[g]}
+                  </label>
                 ))}
-              </select>
-            </Field>
+              </div>
+              <p className={hintCls}>
+                Genuine = original from the machine maker · OEM = made for the maker · Aftermarket = compatible / replacement.
+                The site badges Genuine and OEM only.
+              </p>
+            </fieldset>
 
             <fieldset className="mt-4">
               <legend className={labelCls}>Machine brands this part fits</legend>

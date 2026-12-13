@@ -25,7 +25,8 @@ import { CatalogImage } from "@/components/catalog/CatalogImage";
 import { PartGallery } from "@/components/catalog/PartGallery";
 import { PartBuyBox } from "@/components/catalog/PartBuyBox";
 import { PartActionBar } from "@/components/catalog/PartActionBar";
-import { PartsTable, gradeFor } from "@/components/catalog/PartsTable";
+import { PartsTable } from "@/components/catalog/PartsTable";
+import { countryName, madeIn, madeInLong, publicGrade } from "@/lib/origin";
 import { WhatsAppLink } from "@/components/catalog/WhatsAppLink";
 
 type Props = PageProps<"/[locale]/parts/[slug]">;
@@ -105,7 +106,9 @@ export default async function PartPage({ params }: Props) {
   const direct = isDirect(part, boot.settings.directOrdersEnabled);
   const url = localeUrl(`/parts/${part.slug}`, locale);
   const whatsapp = boot.settings.whatsappNumber || boot.settings.contactPhone;
-  const grade = gradeFor(part.brand ? part.brand.isOem : part.brandIsOem);
+  const grade = publicGrade(part.qualityGrade, part.brand ? part.brand.isOem : part.brandIsOem);
+  // No brand → the origin is the maker label ("Taiwan made"); never "unbranded".
+  const origin = part.originCountry;
   const images = part.images.map(imageSource).filter((x): x is ImageSource => x !== null);
   const related = relatedParts(part, pool);
   const fitsGroups = groupModels(part.machineModels);
@@ -147,6 +150,22 @@ export default async function PartPage({ params }: Props) {
           },
         ]
       : []),
+    ...(origin
+      ? [
+          {
+            label: t("catalog.part.origin"),
+            value: (
+              <span className="inline-flex flex-wrap items-center gap-2">
+                <span>{part.brand ? madeInLong(origin, locale) : madeIn(origin, locale)}</span>
+                {!part.brand && grade && <Badge grade={grade} />}
+              </span>
+            ),
+          },
+        ]
+      : []),
+    ...(!part.brand && !origin && grade
+      ? [{ label: t("catalog.part.grade"), value: <Badge grade={grade} /> }]
+      : []),
     {
       label: t("catalog.part.availability"),
       value: (
@@ -168,7 +187,11 @@ export default async function PartPage({ params }: Props) {
       <JsonLd
         data={[
           breadcrumbJsonLd(crumbs, locale, `/parts/${part.slug}`),
-          productJsonLd(direct ? part : { ...part, price: null }, { url, compatibleWith: part.machineModels.map((m) => `${m.brandName} ${m.name}`) }),
+          productJsonLd(direct ? part : { ...part, price: null }, {
+            url,
+            compatibleWith: part.machineModels.map((m) => `${m.brandName} ${m.name}`),
+            countryOfOrigin: origin ? countryName(origin, "en") : undefined,
+          }),
         ]}
       />
       <div className="re-shell pt-1 pb-6 md:py-8">
@@ -215,7 +238,14 @@ export default async function PartPage({ params }: Props) {
             <p className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1.5 md:hidden">
               {grade && <Badge grade={grade} />}
               <StockBadge availability={part.availability} className="text-[0.875rem]" />
-              {part.brand && <span className="text-[0.875rem] text-re-steel-600">{part.brand.name}</span>}
+              {part.brand ? (
+                <span className="text-[0.875rem] text-re-steel-600">
+                  {part.brand.name}
+                  {origin ? ` · ${madeInLong(origin, locale)}` : ""}
+                </span>
+              ) : (
+                origin && <span className="text-[0.875rem] text-re-steel-600">{madeIn(origin, locale)}</span>
+              )}
             </p>
             {part.altPartNumbers.length > 0 && (
               <div className="mt-3">
@@ -363,7 +393,7 @@ export default async function PartPage({ params }: Props) {
                 <div className="mt-4 max-w-prose whitespace-pre-line text-re-ink">{part.description}</div>
                 {grade && (
                   <p className="mt-4 text-[0.875rem] text-re-steel-600">
-                    {grade === "genuine" ? t("catalog.part.brandGenuine") : t("catalog.part.brandCompatible")}
+                    {grade === "genuine" ? t("catalog.part.brandGenuine") : t("catalog.part.brandOem")}
                   </p>
                 )}
               </section>

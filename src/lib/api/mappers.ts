@@ -19,6 +19,7 @@ import type {
   PartSummary,
   SiteSettings,
 } from "./types";
+import { toCountryCode, toQualityGrade } from "@/lib/origin";
 
 type Raw = Record<string, unknown>;
 
@@ -229,6 +230,8 @@ export function mapPart(d: unknown): PartSummary | null {
     brandName: brand ? str(brand, "name") : str(d, "brand_name"),
     brandIsOem:
       typeof (brand?.is_oem ?? d.brand_is_oem) === "boolean" ? Boolean(brand?.is_oem ?? d.brand_is_oem) : null,
+    originCountry: toCountryCode(d.origin_country),
+    qualityGrade: toQualityGrade(d.quality_grade),
     altPartNumbers: arr(d.alt_part_numbers).filter((x): x is string => typeof x === "string" && x !== ""),
     minOrderQuantity: Math.max(1, num(d.min_order_quantity, 1)),
     priceOnRequest: bool(d.price_on_request, price === null),
@@ -363,6 +366,7 @@ export function mapPartDetail(d: unknown): PartDetail | null {
           isOem: bool(brand.is_oem),
           description: str(brand, "description"),
           logo: str(brand, "logo"),
+          country: toCountryCode(brand.country),
         }
       : null,
     machineModels,

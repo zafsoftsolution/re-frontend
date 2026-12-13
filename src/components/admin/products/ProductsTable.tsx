@@ -34,6 +34,7 @@ import EmptyState from "@/components/admin/EmptyState";
 import StatusPill from "@/components/admin/StatusPill";
 import { formatMoney } from "@/lib/admin/quotes";
 import { cn } from "@/lib/utils";
+import { COMMON_ORIGINS, GRADE_LABEL, QUALITY_GRADES, countryName, type QualityGrade } from "@/lib/origin";
 
 const PAGE_SIZE = 25;
 
@@ -48,6 +49,9 @@ export interface ProductRow {
   category_name: string;
   brand: string | null;
   brand_name: string | null;
+  /** ISO-2 country of origin ("" = not set). */
+  origin_country?: string;
+  quality_grade?: QualityGrade;
   machine_brands: string[];
   price: string | null;
   currency: string;
@@ -100,7 +104,7 @@ export function SalesModeCell({ row }: { row: ProductRow }) {
   );
 }
 
-type BulkKind = "sales_mode" | "status" | "availability_override" | "category" | "price_on_request";
+type BulkKind = "sales_mode" | "status" | "availability_override" | "category" | "price_on_request" | "origin_country" | "quality_grade";
 
 export default function ProductsTable() {
   const params = useSearchParams();
@@ -111,6 +115,9 @@ export default function ProductsTable() {
   const [search, setSearch] = useState(params.get("search") ?? "");
   const [status, setStatus] = useState(params.get("status") ?? "");
   const [category, setCategory] = useState("");
+  const [origin, setOrigin] = useState(params.get("origin") ?? "");
+  const [grade, setGrade] = useState(params.get("grade") ?? "");
+  const [facetOrigins, setFacetOrigins] = useState<string[]>([]);
   const [ordering, setOrdering] = useState("-created_at");
   const [page, setPage] = useState(1);
   const [tick, setTick] = useState(0);
@@ -139,20 +146,26 @@ export default function ProductsTable() {
       .get()
       .then((s) => !cancelled && setSiteMode(s.sales_mode ?? "quote_only"))
       .catch(() => {});
+    djangoAdmin.products
+      .facets()
+      .then((f) => !cancelled && setFacetOrigins((f.origins ?? []).map((o) => o.code)))
+      .catch(() => {});
     return () => {
       cancelled = true;
     };
   }, []);
 
-  const key = [search, status, category, ordering, page, tick].join("|");
+  const key = [search, status, category, origin, grade, ordering, page, tick].join("|");
   useEffect(() => {
     let cancelled = false;
-    const k = [search, status, category, ordering, page, tick].join("|");
+    const k = [search, status, category, origin, grade, ordering, page, tick].join("|");
     djangoAdmin.products
       .list({
         search: search || undefined,
         status: status || undefined,
         "category__slug": category || undefined,
+        origin: origin || undefined,
+        grade: grade || undefined,
         ordering,
         page,
       })
@@ -163,7 +176,13 @@ export default function ProductsTable() {
     return () => {
       cancelled = true;
     };
-  }, [search, status, category, ordering, page, tick]);
+  }, [search, status, category, origin, grade, ordering, page, tick]);
+
+  // Origin filter: the common sourcing countries, plus any other origin in use.
+  const originChoices = useMemo(() => {
+    const codes = [...COMMON_ORIGINS, ...facetOrigins.filter((c) => !(COMMON_ORIGINS as readonly string[]).includes(c))];
+    return codes.map((c) => [c, `${countryName(c, "en")} (${c})`] as [string, string]);
+  }, [facetOrigins]);
 
   const loading = result?.key !== key;
   const rows = useMemo(() => result?.data?.results ?? [], [result]);
@@ -216,6 +235,18 @@ export default function ProductsTable() {
         set = { category: value };
         label = `category → ${cats.find((c) => c.slug === value)?.name ?? value}`;
         break;
+      case "origin_country": {
+        const code = value === "none" ? "" : value;
+        set = { origin_country: code };
+        label = code ? `country of origin → ${countryName(code, "en")}` : "country of origin → not set";
+        break;
+      }
+      case "quality_grade": {
+        const g = (value === "none" ? "" : value) as QualityGrade;
+        set = { quality_grade: g };
+        label = `grade → ${GRADE_LABEL[g]}`;
+        break;
+      }
     }
     const directWarning =
       kind === "sales_mode" && value === "direct" && siteMode !== "mixed"
@@ -260,7 +291,13 @@ export default function ProductsTable() {
               type="button"
               onClick={() =>
                 djangoAdmin.products
-                  .exportCsv({ search: search || undefined, status: status || undefined, "category__slug": category || undefined })
+                  .exportCsv({
+                    search: search || undefined,
+                    status: status || undefined,
+                    "category__slug": category || undefined,
+                    origin: origin || undefined,
+                    grade: grade || undefined,
+                  })
                   .then((f) => toast.success("Exported", f), (e: Error) => toast.error("Couldn't export", e.message))
               }
               className="h-10 px-3 inline-flex items-center gap-2 border border-[var(--jmn-line)] bg-white text-[13px] text-navy hover:border-navy/40"
@@ -293,6 +330,10 @@ export default function ProductsTable() {
           options={[["", "All statuses"], ["active", "Active"], ["draft", "Draft"], ["archived", "Archived"]]} />
         <FilterSelect label="Category" value={category} onChange={(v) => { setCategory(v); setPage(1); }}
           options={[["", "All categories"], ...cats.map((c) => [c.slug, c.name] as [string, string])]} />
+        <FilterSelect label="Origin" value={origin} onChange={(v) => { setOrigin(v); setPage(1); }}
+          options={[["", "All origins"], ["none", "Origin not set"], ...originChoices]} />
+        <FilterSelect label="Grade" value={grade} onChange={(v) => { setGrade(v); setPage(1); }}
+          options={[["", "All grades"], ...QUALITY_GRADES.map((g) => [g, GRADE_LABEL[g]] as [string, string]), ["none", "Grade not set"]]} />
         <FilterSelect label="Sort" value={ordering} onChange={(v) => { setOrdering(v); setPage(1); }}
           options={[["-created_at", "Newest"], ["name", "Name A–Z"], ["price", "Price ↑"], ["-price", "Price ↓"]]} />
       </div>
@@ -306,7 +347,7 @@ export default function ProductsTable() {
           <EmptyState title={search ? `No parts match “${search}”` : "No parts yet"} description="Create a part or import a spreadsheet." />
         ) : (
           <div className={cn("overflow-x-auto", loading && "opacity-60")}>
-            <table className="w-full text-sm min-w-[980px]" data-testid="products-table">
+            <table className="w-full text-sm min-w-[1080px]" data-testid="products-table">
               <thead>
                 <tr className="text-left text-[10px] tracking-[0.14em] uppercase text-ink/60 bg-re-steel-50 border-b border-[var(--jmn-line)]">
                   <th scope="col" className="pl-4 pr-2 py-2.5 w-10">
@@ -322,6 +363,7 @@ export default function ProductsTable() {
                   <th scope="col" className="px-3 py-2.5 font-semibold">Part</th>
                   <th scope="col" className="px-3 py-2.5 font-semibold">Part no.</th>
                   <th scope="col" className="px-3 py-2.5 font-semibold">Category</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Brand · Origin</th>
                   <th scope="col" className="px-3 py-2.5 font-semibold">Sales mode</th>
                   <th scope="col" className="px-3 py-2.5 font-semibold">Availability</th>
                   <th scope="col" className="px-3 py-2.5 font-semibold text-right">Price</th>
@@ -360,6 +402,17 @@ export default function ProductsTable() {
                         )}
                       </td>
                       <td className="px-3 py-2.5 text-[13px] text-navy">{p.category_name || p.category}</td>
+                      <td className="px-3 py-2.5 whitespace-nowrap" data-testid="brand-origin">
+                        <span className="block text-[13px] text-navy">{p.brand_name || "—"}</span>
+                        <span className="block text-[11px] text-ink/60">
+                          {p.origin_country ? (
+                            <span className="part-no" title={countryName(p.origin_country, "en")}>{p.origin_country}</span>
+                          ) : (
+                            "—"
+                          )}
+                          {p.quality_grade ? ` · ${GRADE_LABEL[p.quality_grade]}` : ""}
+                        </span>
+                      </td>
                       <td className="px-3 py-2.5"><SalesModeCell row={p} /></td>
                       <td className="px-3 py-2.5"><AvailabilityBadge value={p.availability} qty={p.available_qty} /></td>
                       <td className="px-3 py-2.5 text-right tabular whitespace-nowrap">{formatMoney(p.price, p.currency)}</td>
@@ -414,6 +467,10 @@ export default function ProductsTable() {
               options={[["on", "On"], ["off", "Off"]]} />
             <BulkSelect label="Move to category" disabled={bulkBusy} onPick={(v) => runBulk("category", v)}
               options={cats.map((c) => [c.slug, c.name] as [string, string])} />
+            <BulkSelect label="Country of origin" disabled={bulkBusy} onPick={(v) => runBulk("origin_country", v)}
+              options={[...originChoices, ["none", "Not set"]]} />
+            <BulkSelect label="Grade" disabled={bulkBusy} onPick={(v) => runBulk("quality_grade", v)}
+              options={[...QUALITY_GRADES.map((g) => [g, GRADE_LABEL[g]] as [string, string]), ["none", "Not set"]]} />
             {bulkBusy && <Loader2 size={16} className="animate-spin ml-1" aria-label="Applying" />}
           </div>
         </div>

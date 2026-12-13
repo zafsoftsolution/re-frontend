@@ -1,3 +1,4 @@
+import { useLocale } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import type { PartSummary } from "@/lib/api/types";
 import { PartNumber } from "@/components/ui/PartNumber";
@@ -7,12 +8,20 @@ import { Badge, type PartGrade } from "@/components/ui/Badge";
 import { AddToQuoteButton } from "@/components/ui/AddToQuoteButton";
 import { AddToCartButton } from "@/components/ui/AddToCartButton";
 import { cn } from "@/lib/utils";
+import { makerLabel, publicGrade } from "@/lib/origin";
 import { CatalogImage } from "./CatalogImage";
 
-/** Genuine = the parts brand is the OEM; null (unknown) shows no badge. */
-export function gradeFor(isOem: boolean | null): PartGrade | null {
-  if (isOem === null) return null;
-  return isOem ? "genuine" : "compatible";
+/**
+ * Storefront grade badge: Genuine / OEM only (aftermarket shows nothing).
+ * Unset grade + a genuine (OEM-label) parts brand still reads as Genuine.
+ */
+export function gradeFor(p: Pick<PartSummary, "qualityGrade" | "brandIsOem">): PartGrade | null {
+  return publicGrade(p.qualityGrade, p.brandIsOem);
+}
+
+/** Brand and/or origin line: "Organ · Made in Japan", "Taiwan made", or "". */
+export function partMaker(p: Pick<PartSummary, "brandName" | "originCountry">, locale: string): string {
+  return makerLabel(p.brandName, p.originCountry, locale);
 }
 
 /** Card-wide tap target: the part link's ::after covers the card; controls sit above it. */
@@ -25,7 +34,8 @@ const above = "relative z-10";
  * resting point. The whole card opens the part. Prices only for direct parts.
  */
 export function PartRow({ part: p, direct, id }: { part: PartSummary; direct: boolean; id?: string }) {
-  const grade = gradeFor(p.brandIsOem);
+  const grade = gradeFor(p);
+  const maker = partMaker(p, useLocale());
   return (
     <article id={id} className="relative grid scroll-mt-4 grid-cols-[4.5rem_minmax(0,1fr)_auto] gap-x-3 py-3 active:bg-re-steel-50">
       <CatalogImage
@@ -47,7 +57,7 @@ export function PartRow({ part: p, direct, id }: { part: PartSummary; direct: bo
         <p className="mt-1.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[0.8125rem] text-re-steel-600">
           {grade && <Badge grade={grade} className="h-5" />}
           <StockBadge availability={p.availability} />
-          {p.brandName && <span className="max-w-[9rem] truncate">{p.brandName}</span>}
+          {maker && <span className="max-w-[12rem] truncate">{maker}</span>}
         </p>
         {direct && p.price !== null && (
           <div className="mt-1">
@@ -85,7 +95,8 @@ export function PartRow({ part: p, direct, id }: { part: PartSummary; direct: bo
  * name, grade + stock and a full-width Add to quote.
  */
 export function PartTile({ part: p, direct }: { part: PartSummary; direct: boolean }) {
-  const grade = gradeFor(p.brandIsOem);
+  const grade = gradeFor(p);
+  const maker = partMaker(p, useLocale());
   return (
     <article className="relative flex h-full flex-col border border-re-steel-200 bg-re-paper">
       <CatalogImage
@@ -110,6 +121,7 @@ export function PartTile({ part: p, direct }: { part: PartSummary; direct: boole
           {grade && <Badge grade={grade} className="h-5" />}
           <StockBadge availability={p.availability} />
         </p>
+        {maker && <p className="mt-1 truncate text-[0.8125rem] text-re-steel-600">{maker}</p>}
         {direct && p.price !== null && (
           <div className="mt-1.5">
             <Price amount={p.price} size="sm" />

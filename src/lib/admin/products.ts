@@ -34,6 +34,9 @@ export interface AdminProductRow {
   colors: VariantColor[];
   sizes: VariantSize[];
   status?: string;
+  /** ISO-2 country of origin ("" = not set). */
+  origin_country: string;
+  quality_grade?: string;
   total_stock: number;
   available_qty: number;
   availability?: string;
@@ -69,6 +72,7 @@ export function normalizeAdminProduct(raw: unknown): AdminProductRow {
     cost_price: (p.cost_price as number | string | null | undefined) ?? null,
     currency: typeof p.currency === "string" && p.currency ? p.currency : "BDT",
     images: strArray(p.images),
+    origin_country: typeof p.origin_country === "string" ? p.origin_country.toUpperCase() : "",
     colors: objArray<VariantColor>(p.colors, "name"),
     sizes: objArray<VariantSize>(p.sizes, "label"),
     total_stock: num(p.total_stock),
@@ -87,9 +91,14 @@ export function defaultVariant(p: Pick<AdminProductRow, "colors" | "sizes">): { 
   return { color: p.colors[0]?.name ?? "", size: p.sizes[0]?.label ?? "" };
 }
 
-/** "B1101-012-000 · SKU-1" / "SKU-1" — the identifier line in pickers. */
-export function productIdentLine(p: Pick<AdminProductRow, "part_number" | "sku">): string {
-  return p.part_number && p.part_number !== p.sku ? `${p.part_number} · ${p.sku}` : p.sku;
+/** "B1101-012-000 · SKU-1 · TW" / "SKU-1" — the identifier line in pickers.
+ *  The trailing code is the country of origin, when known. */
+export function productIdentLine(
+  p: Pick<AdminProductRow, "part_number" | "sku"> & { origin_country?: string | null },
+): string {
+  const base = p.part_number && p.part_number !== p.sku ? `${p.part_number} · ${p.sku}` : p.sku;
+  const origin = (p.origin_country ?? "").toUpperCase();
+  return origin ? (base ? `${base} · ${origin}` : origin) : base;
 }
 
 /** Unit cost to pre-fill on a purchase line: cost price, else sale price, else 0. */

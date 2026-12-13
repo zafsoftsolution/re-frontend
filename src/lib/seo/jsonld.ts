@@ -70,7 +70,8 @@ export function productJsonLd(
     | "currency"
     | "availability"
   > & { brand?: { name: string } | null; category?: { name: string } | null },
-  opts: { url: string; compatibleWith?: string[] },
+  /** countryOfOrigin: English country name ("Taiwan"), when known. */
+  opts: { url: string; compatibleWith?: string[]; countryOfOrigin?: string },
 ): Thing {
   const images = (part.images.length ? part.images : part.image ? [part.image] : []).map(absoluteUrl);
   const brandName = part.brand?.name || part.brandName;
@@ -95,6 +96,7 @@ export function productJsonLd(
           })),
         }
       : {}),
+    ...(opts.countryOfOrigin ? { countryOfOrigin: { "@type": "Country", name: opts.countryOfOrigin } } : {}),
     ...(opts.compatibleWith?.length ? { isAccessoryOrSparePartFor: opts.compatibleWith.map((name) => ({ "@type": "Product", name })) } : {}),
   };
   if (part.salesMode === "direct" && part.price !== null && Number.isFinite(part.price)) {

@@ -9,6 +9,8 @@
  */
 
 import type { FormField } from "@/components/admin/ResourceForm";
+import { countrySelectOptions } from "@/components/admin/products/CountrySelect";
+import { GRADE_LABEL, QUALITY_GRADES } from "@/lib/origin";
 
 export interface SelectOption {
   value: string;
@@ -26,6 +28,8 @@ export const PRODUCT_INITIAL_VALUES: Record<string, unknown> = {
   min_order_quantity: 1,
   availability_override: "auto",
   alt_part_numbers: [],
+  origin_country: "",
+  quality_grade: "",
   is_new: false,
   is_featured: false,
   is_best_seller: false,
@@ -93,7 +97,28 @@ export function productFormFields({
       required: true,
       options: categories,
     },
-    { name: "brand", label: "Parts brand", type: "select", options: brands },
+    {
+      name: "brand",
+      label: "Parts brand",
+      type: "select",
+      options: brands,
+      emptyLabel: "— No brand (identify by origin) —",
+    },
+    {
+      name: "origin_country",
+      label: "Country of origin",
+      type: "select",
+      options: countrySelectOptions(),
+      emptyLabel: "— Not set —",
+      hint: "Blank = the brand's country (if set). Type to jump in the list.",
+    },
+    {
+      name: "quality_grade",
+      label: "Grade",
+      type: "select",
+      options: QUALITY_GRADES.map((g) => ({ value: g, label: GRADE_LABEL[g] })),
+      emptyLabel: GRADE_LABEL[""],
+    },
 
     // ── Pricing ────────────────────────────────────────────────────────
     { name: "price", label: "Price", type: "number", required: true },

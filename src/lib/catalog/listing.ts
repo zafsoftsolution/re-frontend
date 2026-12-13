@@ -1,10 +1,11 @@
 /**
  * Catalogue listing state ↔ URL search params. Server-rendered filters are
  * plain GET forms and links, so everything a visitor can do is a URL:
- *   ?machine=juki-ddl-8700&brand=organ&stock=1&sort=newest&page=2
+ *   ?machine=juki-ddl-8700&brand=organ&origin=TW&grade=genuine&stock=1&sort=newest&page=2
  * Unknown / malformed values are dropped, never echoed back.
  */
 import type { Availability, PartSummary } from "@/lib/api/types";
+import { isCountryCode, publicGrade, type PublicGrade } from "@/lib/origin";
 
 export const SORTS = ["availability", "name", "newest"] as const;
 export type SortKey = (typeof SORTS)[number];
@@ -20,6 +21,10 @@ export interface ListingParams {
   brand: string;
   /** Category slug (parts-brand pages). */
   category: string;
+  /** Country of origin, ISO code ("TW"). */
+  origin: string;
+  /** Public grade: "genuine" | "oem". */
+  grade: string;
   inStock: boolean;
   sort: SortKey;
   page: number;
@@ -34,6 +39,11 @@ const slug = (v: string | string[] | undefined) => {
   return SLUG.test(x) ? x : "";
 };
 
+export const PUBLIC_GRADES: readonly PublicGrade[] = ["genuine", "oem"];
+
+/** Storefront grade of a part (genuine / oem, else ""). */
+export const partGrade = (p: Pick<PartSummary, "qualityGrade" | "brandIsOem">): string => publicGrade(p.qualityGrade, p.brandIsOem) ?? "";
+
 export function parseListingParams(sp: SearchParamsRecord): ListingParams {
   const sort = first(sp.sort) as SortKey;
   const page = Number.parseInt(first(sp.page), 10);
@@ -42,6 +52,8 @@ export function parseListingParams(sp: SearchParamsRecord): ListingParams {
     mbrand: slug(sp.mbrand),
     brand: slug(sp.brand),
     category: slug(sp.category),
+    origin: isCountryCode(first(sp.origin).trim()) ? first(sp.origin).trim().toUpperCase() : "",
+    grade: (PUBLIC_GRADES as readonly string[]).includes(first(sp.grade)) ? first(sp.grade) : "",
     inStock: ["1", "true", "on", "yes"].includes(first(sp.stock).toLowerCase()),
     sort: (SORTS as readonly string[]).includes(sort) ? sort : DEFAULT_SORT,
     page: Number.isFinite(page) && page > 1 ? Math.min(page, 1000) : 1,
@@ -50,7 +62,7 @@ export function parseListingParams(sp: SearchParamsRecord): ListingParams {
 
 /** True when any facet narrows the listing (→ noindex, canonical to base). */
 export function hasActiveFilters(p: ListingParams): boolean {
-  return Boolean(p.machine || p.mbrand || p.brand || p.category || p.inStock || p.sort !== DEFAULT_SORT);
+  return Boolean(p.machine || p.mbrand || p.brand || p.category || p.origin || p.grade || p.inStock || p.sort !== DEFAULT_SORT);
 }
 
 /** Query object for a listing URL; defaults are omitted to keep URLs short. */
@@ -61,6 +73,8 @@ export function listingQuery(p: ListingParams, patch: Partial<ListingParams> = {
   if (next.mbrand && !next.machine) q.mbrand = next.mbrand;
   if (next.brand) q.brand = next.brand;
   if (next.category) q.category = next.category;
+  if (next.origin) q.origin = next.origin;
+  if (next.grade) q.grade = next.grade;
   if (next.inStock) q.stock = "1";
   if (next.sort !== DEFAULT_SORT) q.sort = next.sort;
   if (next.page > 1) q.page = String(next.page);
@@ -97,6 +111,8 @@ export function filterParts(parts: PartSummary[], p: ListingParams): PartSummary
       (!p.mbrand || p.machine || x.machineBrandSlugs.includes(p.mbrand)) &&
       (!p.brand || x.brandSlug === p.brand) &&
       (!p.category || x.categorySlug === p.category) &&
+      (!p.origin || x.originCountry === p.origin) &&
+      (!p.grade || partGrade(x) === p.grade) &&
       (!p.inStock || isInStock(x)),
   );
 }
@@ -170,12 +186,24 @@ export interface FacetRow {
   p: string;
   /** Category slug. */
   c: string;
+  /** Origin country code ("" = not known). */
+  o: string;
+  /** Public grade ("genuine" | "oem" | ""). */
+  g: string;
   /** In stock (in_stock / low_stock). */
   s: 0 | 1;
 }
 
 export const facetRows = (parts: PartSummary[]): FacetRow[] =>
-  parts.map((x) => ({ m: x.machineModelSlugs, b: x.machineBrandSlugs, p: x.brandSlug, c: x.categorySlug, s: isInStock(x) ? 1 : 0 }));
+  parts.map((x) => ({
+    m: x.machineModelSlugs,
+    b: x.machineBrandSlugs,
+    p: x.brandSlug,
+    c: x.categorySlug,
+    o: x.originCountry,
+    g: partGrade(x),
+    s: isInStock(x) ? 1 : 0,
+  }));
 
 /** The filter form's current values (FormData entries) → how many rows match. Same rules as filterParts. */
 export function countMatches(rows: FacetRow[], form: Iterable<[string, FormDataEntryValue]>): number {
@@ -185,6 +213,8 @@ export function countMatches(rows: FacetRow[], form: Iterable<[string, FormDataE
   const mbrand = v.mbrand ?? "";
   const brand = v.brand ?? "";
   const category = v.category ?? "";
+  const origin = v.origin ?? "";
+  const grade = v.grade ?? "";
   const inStock = ["1", "true", "on", "yes"].includes((v.stock ?? "").toLowerCase());
   let n = 0;
   for (const r of rows) {
@@ -192,6 +222,8 @@ export function countMatches(rows: FacetRow[], form: Iterable<[string, FormDataE
     if (mbrand && !machine && !r.b.includes(mbrand)) continue;
     if (brand && r.p !== brand) continue;
     if (category && r.c !== category) continue;
+    if (origin && r.o !== origin) continue;
+    if (grade && r.g !== grade) continue;
     if (inStock && !r.s) continue;
     n++;
   }

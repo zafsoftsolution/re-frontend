@@ -783,6 +783,9 @@ export interface ProductBulkSet {
   price_on_request?: boolean;
   /** category slug */
   category?: string;
+  /** ISO-2 country of origin ("" clears it). */
+  origin_country?: string;
+  quality_grade?: "" | "genuine" | "oem" | "aftermarket";
 }
 
 export interface ProductBulkResult {
@@ -1981,6 +1984,10 @@ export const djangoAdmin = {
       "category__slug"?: string;
       "brand__slug"?: string;
       "machine_brands__slug"?: string;
+      /** ISO-2 code(s), comma-separated; "none" = not set. */
+      origin?: string;
+      /** genuine | oem | aftermarket | none */
+      grade?: string;
       ordering?: string;
       page?: number;
       page_size?: number;
@@ -1998,12 +2005,20 @@ export const djangoAdmin = {
       gender?: string;
       "category__slug"?: string;
       "brand__slug"?: string;
+      origin?: string;
+      grade?: string;
       ordering?: string;
     }) =>
       downloadCsv(
         "/site/products/export.csv/",
         query as Record<string, string | number | boolean | undefined | null> | undefined,
       ),
+    /** Catalogue facets — used for the origin / grade filter options. */
+    facets: () =>
+      request<{
+        origins?: Array<{ code: string; name: string; count: number }>;
+        grades?: Array<{ value: string; label: string; count: number }>;
+      }>("/site/products/facets/"),
     /** Detail read in one language (Bangla falls back to English server-side). */
     getLocalized: (slug: string, lang: "en" | "bn") =>
       request<Record<string, unknown>>(`/site/products/${slug}/`, { lang }),

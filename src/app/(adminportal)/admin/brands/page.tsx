@@ -8,6 +8,8 @@ import { descriptionFields, nameBnField, seoFields } from "@/lib/admin/catalog-f
 import type { Column } from "@/components/admin/DataTable";
 import StandardCatalogLoader from "@/components/admin/StandardCatalogLoader";
 import { partsBrandSuggestions, useMachineCatalogSuggestions } from "@/lib/admin/machine-catalog";
+import { countrySelectOptions } from "@/components/admin/products/CountrySelect";
+import { countryName } from "@/lib/origin";
 
 interface Brand extends Record<string, unknown> {
   id: string;
@@ -16,6 +18,8 @@ interface Brand extends Record<string, unknown> {
   logo: string;
   description: string;
   is_oem: boolean;
+  /** ISO-2 default country of origin for this brand's parts. */
+  country?: string;
   machine_brands?: string[];
   machine_brand_slugs?: string[];
   is_active: boolean;
@@ -55,6 +59,20 @@ const columns: Column<Brand>[] = [
         </span>
       ) : (
         <span className="text-[11px] tracking-[0.14em] uppercase text-ink/55">Aftermarket</span>
+      ),
+  },
+  {
+    key: "country",
+    header: "Made in",
+    sortable: true,
+    accessor: (b) => b.country ?? "",
+    render: (b) =>
+      b.country ? (
+        <span className="text-[12px] text-navy" title={countryName(b.country, "en")}>
+          {countryName(b.country, "en")} <span className="part-no text-ink/55">{b.country}</span>
+        </span>
+      ) : (
+        <span className="text-ink/40">—</span>
       ),
   },
   {
@@ -122,7 +140,7 @@ export default function AdminBrands() {
         <StandardCatalogLoader target="machines" label="Load standard brands" onDone={() => afterSeed(refresh)} />
       )}
       onSaved={reload}
-      initialValues={{ is_active: true, is_oem: false, machine_brands: [] }}
+      initialValues={{ is_active: true, is_oem: false, country: "", machine_brands: [] }}
       fields={[
         {
           name: "name",
@@ -143,6 +161,14 @@ export default function AdminBrands() {
           autoFrom: "name",
         },
         { name: "is_oem", label: "Genuine / OEM", type: "boolean", placeholder: "Original manufacturer parts" },
+        {
+          name: "country",
+          label: "Country",
+          type: "select",
+          options: countrySelectOptions(),
+          emptyLabel: "— Not set —",
+          hint: "Where this brand's parts are made. Fills a part's country of origin when that is blank.",
+        },
         {
           name: "machine_brands",
           label: "Makes parts for",

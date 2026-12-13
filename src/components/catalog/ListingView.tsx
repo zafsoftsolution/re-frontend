@@ -12,6 +12,8 @@ import {
   DEFAULT_SORT,
   hasActiveFilters,
   listingQuery,
+  partGrade,
+  PUBLIC_GRADES,
   SORTS,
   type ListingParams,
 } from "@/lib/catalog/listing";
@@ -19,6 +21,7 @@ import { localePath } from "@/lib/seo/metadata";
 import { inputClass } from "@/components/ui/Input";
 import { buttonClass } from "@/components/ui/button-styles";
 import { cn } from "@/lib/utils";
+import { countryName } from "@/lib/origin";
 import { PartsTable } from "./PartsTable";
 import { Pagination } from "./Pagination";
 import { EmptyParts } from "./EmptyParts";
@@ -100,6 +103,7 @@ export async function ListingView({
   context: string;
 }) {
   const t = await getTranslations({ locale, namespace: "catalog.listing" });
+  const tBadge = await getTranslations({ locale, namespace: "ui.badge" });
   const result = applyListing(parts, params);
   const phone = applyListingUpTo(parts, params);
   const action = localePath(basePath, locale);
@@ -134,6 +138,20 @@ export async function ListingView({
     .sort((a, b) => a.label.localeCompare(b.label));
   const secondaryValue = facet === "brand" ? params.brand : params.category;
 
+  // Country of origin + grade (Genuine / OEM only — never "aftermarket").
+  const originCounts = countBy(parts, (p) => p.originCountry);
+  const originOptions: Option[] = [...originCounts]
+    .map(([value, count]) => ({ value, label: countryName(value, locale), count }))
+    .sort((a, b) => (b.count ?? 0) - (a.count ?? 0) || a.label.localeCompare(b.label, locale));
+  const gradeCounts = countBy(parts, partGrade);
+  const gradeOptions: Option[] = PUBLIC_GRADES.filter((g) => gradeCounts.get(g)).map((g) => ({
+    value: g,
+    label: tBadge(g),
+    count: gradeCounts.get(g),
+  }));
+  // Worth offering only when it actually narrows the list.
+  const narrows = (opts: Option[]) => opts.length > 1 || (opts.length === 1 && (opts[0].count ?? 0) < parts.length);
+
   const modelName = machineModels.find((m) => m.slug === params.machine);
   const chips: { key: string; label: string; remove: Partial<ListingParams> }[] = [];
   if (params.machine)
@@ -146,6 +164,8 @@ export async function ListingView({
       label: secondaryNames.get(secondaryValue) ?? secondaryValue,
       remove: facet === "brand" ? { brand: "" } : { category: "" },
     });
+  if (params.origin) chips.push({ key: "origin", label: countryName(params.origin, locale), remove: { origin: "" } });
+  if (params.grade) chips.push({ key: "grade", label: tBadge(params.grade as "genuine" | "oem"), remove: { grade: "" } });
   if (params.inStock) chips.push({ key: "stock", label: t("inStock"), remove: { inStock: false } });
 
   const fields = (idPrefix: string, actions = true): ReactNode => (
@@ -164,6 +184,12 @@ export async function ListingView({
           value={secondaryValue}
           options={secondaryOptions}
         />
+      )}
+      {(narrows(originOptions) || params.origin) && (
+        <NativeSelect name="origin" label={t("origin")} anyLabel={t("anyOrigin")} value={params.origin} options={originOptions} />
+      )}
+      {(narrows(gradeOptions) || params.grade) && (
+        <NativeSelect name="grade" label={t("grade")} anyLabel={t("anyGrade")} value={params.grade} options={gradeOptions} />
       )}
       <label htmlFor={`${idPrefix}-stock`} className="flex min-h-11 cursor-pointer items-center gap-3">
         <input

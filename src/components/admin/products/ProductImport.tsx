@@ -17,7 +17,7 @@ const COLUMNS: [string, string][] = [
   ["part_number", "OEM part number."],
   ["alt_part_numbers", "Separate with ;"],
   ["category", "Category slug. Required for new parts."],
-  ["brand", "Parts-brand slug."],
+  ["brand", "Parts-brand slug. Leave blank for parts with no brand."],
   ["machine_models", "Model slugs separated by ; — replaces the part's list."],
   ["price", "Internal price. Required for new parts."],
   ["sales_mode", "inherit | quote_only | direct"],
@@ -25,6 +25,8 @@ const COLUMNS: [string, string][] = [
   ["lead_time_days", "Whole number"],
   ["status", "active | draft | archived"],
   ["description", "Plain text (English)."],
+  ["origin", "Country of origin — code or English name: TW, Taiwan, Made in Japan, USA. Header may also be country."],
+  ["grade", "genuine | oem | aftermarket (also original, compatible, replacement). Header may also be quality_grade."],
 ];
 
 const ACTION_LABEL = { create: "Create", update: "Update", unchanged: "No change" } as const;

@@ -60,6 +60,8 @@ export interface FormField {
   required?: boolean;
   placeholder?: string;
   options?: Array<{ value: string; label: string }>;
+  /** select: text of the empty ("") option. Default "— select —". */
+  emptyLabel?: string;
   rows?: number;
   hint?: string;
   full?: boolean;
@@ -473,8 +475,8 @@ function Field({
         disabled={readOnly}
         className={baseInput}
       >
-        <option value="">— select —</option>
-        {field.options?.map((o) => (
+        <option value="">{field.emptyLabel ?? "— select —"}</option>
+        {field.options?.filter((o) => o.value !== "").map((o) => (
           <option key={o.value} value={o.value}>
             {o.label}
           </option>

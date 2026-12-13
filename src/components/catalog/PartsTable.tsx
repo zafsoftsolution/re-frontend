@@ -12,9 +12,9 @@ import { AddToQuoteButton } from "@/components/ui/AddToQuoteButton";
 import { AddToCartButton } from "@/components/ui/AddToCartButton";
 import { cn } from "@/lib/utils";
 import { CatalogImage } from "./CatalogImage";
-import { gradeFor, PartRow, PartTile } from "./PartCard";
+import { gradeFor, PartRow, PartTile, partMaker } from "./PartCard";
 
-export { gradeFor };
+export { gradeFor, partMaker };
 
 /**
  * The shared catalogue listing: a real table from md up (thumb · part no. ·
@@ -52,7 +52,8 @@ export async function PartsTable({
   const anyDirect = parts.some(direct);
 
   const name = (p: PartSummary) => {
-    const grade = gradeFor(p.brandIsOem);
+    const grade = gradeFor(p);
+    const maker = partMaker(p, locale);
     return (
       <span className="flex min-w-0 items-start gap-3 md:min-w-[9rem] xl:min-w-[11rem]">
         <span className="min-w-0">
@@ -62,9 +63,9 @@ export async function PartsTable({
           >
             {p.name}
           </Link>
-          {(p.brandName || grade) && (
+          {(maker || grade) && (
             <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-[0.8125rem] text-re-steel-600">
-              {p.brandName && <span>{p.brandName}</span>}
+              {maker && <span>{maker}</span>}
               {grade && <Badge grade={grade} />}
             </span>
           )}

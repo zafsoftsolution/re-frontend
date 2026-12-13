@@ -16,7 +16,7 @@ import { AddToCartButton } from "@/components/ui/AddToCartButton";
 import { buttonClass } from "@/components/ui/button-styles";
 import { WhatsAppIcon } from "@/components/icons/brand";
 import { QuotePartNumberLink } from "@/components/rfq/QuotePartNumberLink";
-import { PartRow } from "@/components/catalog/PartCard";
+import { PartRow, partMaker } from "@/components/catalog/PartCard";
 
 /**
  * Search results, rendered on the server in the page response (no Suspense
@@ -47,7 +47,7 @@ export async function SearchResultsView({ locale, query }: { locale: Locale; que
       cell: (p) => (
         <Link href={`/parts/${p.slug}`} className="font-semibold text-re-ink hover:text-re-blue hover:underline">
           {p.name}
-          {p.brandName && <span className="ml-2 text-[0.8125rem] font-normal text-re-steel-600">{p.brandName}</span>}
+          {partMaker(p, locale) && <span className="ml-2 text-[0.8125rem] font-normal text-re-steel-600">{partMaker(p, locale)}</span>}
         </Link>
       ),
     },
@@ -93,7 +93,7 @@ export async function SearchResultsView({ locale, query }: { locale: Locale; que
               </p>
               <p className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-[0.875rem] text-re-steel-600">
                 <StockBadge availability={res.exact.availability} />
-                {res.exact.brandName && <span>{res.exact.brandName}</span>}
+                {partMaker(res.exact, locale) && <span>{partMaker(res.exact, locale)}</span>}
                 {res.exact.categoryName && <span>{res.exact.categoryName}</span>}
                 <Price amount={priceOf(res.exact)} size="sm" />
               </p>

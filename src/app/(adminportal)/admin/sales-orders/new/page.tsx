@@ -88,6 +88,8 @@ type DraftLine = {
   product_name: string;
   sku: string;
   part_number: string;
+  /** ISO-2 origin shown in the ident line (display only). */
+  origin_country?: string;
   part_number_text: string;
   description: string;
   image: string | null;
@@ -159,6 +161,7 @@ function lineFromProduct(raw: AdminProductRow): DraftLine {
     product_name: p.name,
     sku: p.sku,
     part_number: p.part_number,
+    origin_country: p.origin_country,
     part_number_text: "",
     description: "",
     image: p.images[0] ?? null,
@@ -938,7 +941,7 @@ function SaleLineRows({
                     {line.product_name}
                   </p>
                   <p className="text-[11px] text-ink/45 tabular truncate leading-tight">
-                    {productIdentLine({ part_number: line.part_number, sku: line.sku })}
+                    {productIdentLine({ part_number: line.part_number, sku: line.sku, origin_country: line.origin_country })}
                   </p>
                 </>
               )}

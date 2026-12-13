@@ -94,6 +94,8 @@ type DraftLine = {
   product_name: string;
   sku: string;
   part_number?: string;
+  /** ISO-2 origin shown in the ident line (display only). */
+  origin_country?: string;
   color: string;
   size: string;
   ordered_quantity: number;
@@ -120,6 +122,7 @@ function lineFromProduct(raw: ProductLite): DraftLine {
     product_name: p.name,
     sku: p.sku,
     part_number: p.part_number,
+    origin_country: p.origin_country,
     color,
     size,
     ordered_quantity: 1,
@@ -1091,7 +1094,7 @@ function LineRow({
               />
             ) : (
               <p className="text-[11px] text-ink/45 tabular truncate leading-tight">
-                {productIdentLine({ part_number: line.part_number ?? "", sku: line.sku })}
+                {productIdentLine({ part_number: line.part_number ?? "", sku: line.sku, origin_country: line.origin_country })}
               </p>
             )}
           </div>

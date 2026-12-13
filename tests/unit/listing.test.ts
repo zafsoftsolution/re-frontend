@@ -24,6 +24,8 @@ function part(o: Partial<PartSummary> & { slug: string }): PartSummary {
     brandSlug: "organ",
     brandName: "Organ",
     brandIsOem: false,
+    originCountry: "",
+    qualityGrade: "",
     altPartNumbers: [],
     minOrderQuantity: 1,
     priceOnRequest: true,
@@ -51,6 +53,8 @@ describe("parseListingParams", () => {
       mbrand: "",
       brand: "",
       category: "",
+      origin: "",
+      grade: "",
       inStock: false,
       sort: DEFAULT_SORT,
       page: 1,
@@ -137,7 +141,7 @@ describe("phone listing helpers", () => {
   const parts = [
     part({ slug: "a", brandSlug: "organ", machineModelSlugs: ["juki-ddl-8700"], machineBrandSlugs: ["juki"] }),
     part({ slug: "b", brandSlug: "organ", machineModelSlugs: ["brother-s-7200c"], machineBrandSlugs: ["brother"], availability: "out_of_stock" }),
-    part({ slug: "c", brandSlug: "groz", machineModelSlugs: ["juki-ddl-8700", "juki-ddl-9000c"], machineBrandSlugs: ["juki"], availability: "low_stock" }),
+    part({ slug: "c", brandSlug: "groz", machineModelSlugs: ["juki-ddl-8700", "juki-ddl-9000c"], machineBrandSlugs: ["juki"], availability: "low_stock", originCountry: "TW", qualityGrade: "oem" }),
     part({ slug: "d", brandSlug: "groz", categorySlug: "hooks", machineModelSlugs: [], machineBrandSlugs: [], availability: "on_request" }),
   ];
   const fd = (o: Record<string, string>) => Object.entries(o);
@@ -164,6 +168,11 @@ describe("phone listing helpers", () => {
       { stock: "1" },
       { mbrand: "juki", stock: "1", brand: "organ" },
       { sort: "newest", machine: "" },
+      { origin: "TW" },
+      { origin: "JP" },
+      { grade: "oem" },
+      { grade: "genuine" },
+      { origin: "TW", grade: "oem", stock: "1" },
     ];
     for (const c of cases) {
       const params = parseListingParams(c);
@@ -172,6 +181,24 @@ describe("phone listing helpers", () => {
   });
 
   it("facetRows carries slugs and stock only (no names, no prices)", () => {
-    expect(facetRows([part({ slug: "x", price: 99, availability: "low_stock" })])[0]).toEqual({ m: [], b: [], p: "organ", c: "needles", s: 1 });
+    expect(facetRows([part({ slug: "x", price: 99, availability: "low_stock" })])[0]).toEqual({ m: [], b: [], p: "organ", c: "needles", o: "", g: "", s: 1 });
+  });
+});
+
+describe("origin + grade facets", () => {
+  const parts = [
+    part({ slug: "tw", originCountry: "TW", qualityGrade: "aftermarket", brandSlug: "", brandName: "" }),
+    part({ slug: "jp", originCountry: "JP", qualityGrade: "genuine" }),
+    part({ slug: "oem-brand", brandIsOem: true }),
+  ];
+  it("parses only known countries and public grades", () => {
+    expect(parseListingParams({ origin: "tw", grade: "oem" })).toMatchObject({ origin: "TW", grade: "oem" });
+    expect(parseListingParams({ origin: "ZZ", grade: "aftermarket" })).toMatchObject({ origin: "", grade: "" });
+  });
+  it("filters by origin and by public grade (OEM-label brand reads as genuine)", () => {
+    expect(filterParts(parts, parseListingParams({ origin: "TW" })).map((p) => p.slug)).toEqual(["tw"]);
+    expect(filterParts(parts, parseListingParams({ grade: "genuine" })).map((p) => p.slug)).toEqual(["jp", "oem-brand"]);
+    expect(listingQuery(parseListingParams({ origin: "JP", grade: "genuine" }))).toEqual({ origin: "JP", grade: "genuine" });
+    expect(hasActiveFilters(parseListingParams({ origin: "JP" }))).toBe(true);
   });
 });
