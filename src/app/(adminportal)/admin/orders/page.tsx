@@ -14,6 +14,7 @@ import AdminOrderCreate from "@/components/admin/AdminOrderCreate";
 import CreateOrderReturn from "@/components/admin/CreateOrderReturn";
 import { variantLabel } from "@/lib/admin/products";
 import { formatPhone } from "@/lib/phone";
+import DocumentActions from "@/components/admin/doc/DocumentActions";
 
 interface AdminOrder {
   id: string;
@@ -401,21 +402,6 @@ function OrderDrawer({
   const [returnOpen, setReturnOpen] = useState(false);
   const toast = useToast();
 
-  async function downloadInvoice() {
-    setBusy("invoice");
-    try {
-      const filename = await djangoAdmin.orders.downloadInvoicePdf(
-        order.id,
-        order.order_number,
-      );
-      toast.success("Invoice downloaded", filename);
-    } catch (e) {
-      toast.error("Couldn't generate invoice", (e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function applyStatus() {
     setBusy("status");
     setError(null);
@@ -531,22 +517,6 @@ function OrderDrawer({
                 {busy === "paid" ? "Marking paid…" : "Mark paid"}
               </button>
             )}
-            {/*
-             * Download the printable invoice / delivery slip for this order.
-             * Used to hand the rider a paper slip + signature box at the door.
-             */}
-            <button
-              onClick={downloadInvoice}
-              disabled={busy === "invoice"}
-              className="h-9 px-3 rounded-md border border-navy/30 text-navy text-[11px] tracking-[0.18em] uppercase hover:bg-navy/5 disabled:opacity-50 transition-colors flex items-center gap-2"
-            >
-              {busy === "invoice" ? (
-                <Loader2 size={13} className="animate-spin" />
-              ) : (
-                <FileText size={13} />
-              )}
-              Invoice PDF
-            </button>
             {/* Process a customer return against this order. Opens a drawer
                 to pick items + qty + condition; status flows through
                 approve → receive → refund on /admin/returns. */}
@@ -561,6 +531,20 @@ function OrderDrawer({
           </div>
 
           {error && <p className="mt-2 text-sm text-rose-700">{error}</p>}
+
+          {/* Invoice: print on the company pad, download the letterhead
+              PDF, or email it to the customer. */}
+          <div className="mt-4 pt-4 border-t border-[var(--jmn-line)]">
+            <p className="text-[10px] tracking-[0.3em] uppercase text-ink/55 mb-2">Invoice</p>
+            <DocumentActions
+              variant="inline"
+              docType="invoice"
+              id={order.id}
+              number={order.order_number}
+              customerEmail={order.customer_email || undefined}
+              pdfUrl={(mode) => `/inventory/orders/${order.id}/invoice-pdf/?mode=${mode}`}
+            />
+          </div>
         </div>
 
         <div className="px-6 py-5 border-b border-[var(--jmn-line)]">

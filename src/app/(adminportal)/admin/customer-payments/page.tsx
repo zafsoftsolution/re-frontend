@@ -9,16 +9,16 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { Ban, Download, Loader2, Plus, RefreshCw, X } from "lucide-react";
+import { Ban, Plus, RefreshCw, X } from "lucide-react";
 import PageHeader from "@/components/admin/PageHeader";
 import DataTable, { type Column } from "@/components/admin/DataTable";
 import { useToast } from "@/context/FeedbackContext";
 import { formatTaka } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
+  CUSTOMER_PATHS,
   PAYMENT_METHODS,
   PERIOD_PRESETS,
-  apiErrorMessage,
   customerPaymentsApi,
   fiscalYearLabel,
   fiscalYearStart,
@@ -46,6 +46,7 @@ import {
 import CustomerPicker from "@/components/admin/customers/CustomerPicker";
 import ReceivePaymentDialog from "@/components/admin/customers/ReceivePaymentDialog";
 import { VoidDialog } from "@/components/admin/customers/ActionDialogs";
+import DocumentActions from "@/components/admin/doc/DocumentActions";
 
 type Period = PeriodPreset | "all";
 
@@ -63,7 +64,6 @@ export default function CustomerPaymentsPage() {
   const [to, setTo] = useState(initial.to);
   const [receiving, setReceiving] = useState(false);
   const [voiding, setVoiding] = useState<CustomerPayment | null>(null);
-  const [downloading, setDownloading] = useState<string | null>(null);
 
   const query: PaymentListQuery = {
     customer: customer?.id,
@@ -186,26 +186,13 @@ export default function CustomerPaymentsPage() {
       align: "right",
       render: (r) => (
         <div className="flex items-center justify-end gap-1">
-          <button
-            type="button"
-            className={btnCls.icon}
-            disabled={downloading === r.id}
-            onClick={async () => {
-              setDownloading(r.id);
-              try {
-                const f = await customerPaymentsApi.downloadReceipt(r.id, r.number);
-                toast.success("Receipt downloaded", f);
-              } catch (e) {
-                toast.error("Couldn't download receipt", apiErrorMessage(e));
-              } finally {
-                setDownloading(null);
-              }
-            }}
-            title="Money receipt PDF"
-            aria-label={`Download receipt ${r.number}`}
-          >
-            {downloading === r.id ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />}
-          </button>
+          <DocumentActions
+            variant="icon"
+            docType="receipt"
+            id={r.id}
+            number={r.number}
+            pdfUrl={(mode) => `${CUSTOMER_PATHS.receiptPdf(r.id)}?mode=${mode}`}
+          />
           {r.status !== "void" && (
             <button
               type="button"

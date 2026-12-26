@@ -17,6 +17,7 @@ import PageHeader from "@/components/admin/PageHeader";
 import AltPartNumbersInput from "@/components/admin/products/AltPartNumbersInput";
 import PriceTiersEditor, { validateTiers, type TierRow } from "@/components/admin/products/PriceTiersEditor";
 import CountrySelect from "@/components/admin/products/CountrySelect";
+import UnitInput, { DEFAULT_UNIT, normalizeUnit } from "@/components/admin/doc/UnitInput";
 import { GRADE_LABEL, countryName, toCountryCode, toQualityGrade, type QualityGrade } from "@/lib/origin";
 
 // ─── Reference-data shapes (raw Django JSON) ─────────────────────────────────
@@ -94,6 +95,7 @@ export default function AdminProductForm({ mode, slug }: Props) {
   const [priceOnRequest, setPriceOnRequest] = useState(false);
   const [moq, setMoq] = useState("1");
   const [leadTime, setLeadTime] = useState("");
+  const [unit, setUnit] = useState(DEFAULT_UNIT);
   const [availability, setAvailability] = useState<AvailabilityOverride>("auto");
   // Content
   const [shortDescription, setShortDescription] = useState("");
@@ -150,6 +152,7 @@ export default function AdminProductForm({ mode, slug }: Props) {
       setPriceOnRequest(!!p.price_on_request);
       setMoq(String(p.min_order_quantity ?? 1));
       setLeadTime(p.lead_time_days != null ? String(p.lead_time_days) : "");
+      setUnit(normalizeUnit(typeof p.unit === "string" ? p.unit : ""));
       setAvailability(((p.availability_override as AvailabilityOverride) ?? "auto"));
       setShortDescription(s("short_description"));
       setDescription(s("description"));
@@ -299,6 +302,7 @@ export default function AdminProductForm({ mode, slug }: Props) {
       price_on_request: priceOnRequest,
       min_order_quantity: moqNum,
       lead_time_days: leadTime === "" ? null : Number(leadTime),
+      unit: normalizeUnit(unit),
       availability_override: availability,
       price_tiers: tiers.map((t) => ({
         min_quantity: Number(t.min_quantity),
@@ -648,7 +652,10 @@ export default function AdminProductForm({ mode, slug }: Props) {
               </div>
             </div>
             <Toggle label="Price on request (always hide the price)" checked={priceOnRequest} onChange={setPriceOnRequest} />
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
+              <Field label="Unit">
+                <UnitInput value={unit} onChange={setUnit} className={inputCls} />
+              </Field>
               <Field label="Min. order qty">
                 <input inputMode="numeric" className={inputCls + " tabular"} value={moq} name="min_order_quantity"
                   onChange={(e) => setMoq(e.target.value.replace(/\D/g, ""))} />

@@ -50,6 +50,7 @@ import { useConfirm, useToast } from "@/context/FeedbackContext";
 import AdminDialog, { btn, field } from "@/components/admin/ui/AdminDialog";
 import QuoteStatusPill from "./QuoteStatusPill";
 import ProductLinker from "./ProductLinker";
+import DocumentActions from "@/components/admin/doc/DocumentActions";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
 
@@ -272,18 +273,6 @@ export default function QuoteDetail({ id }: { id: string }) {
     }
   }
 
-  async function downloadPdf() {
-    setBusy("pdf");
-    try {
-      const { blob, filename } = await djangoAdmin.rfq.pdf(q.id);
-      saveBlob(blob, filename ?? `quotation-${q.reference}.pdf`);
-    } catch (e) {
-      toast.error("Couldn't generate the PDF", (e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
   async function downloadAttachment(attId: string, name: string) {
     try {
       const { blob, filename } = await djangoAdmin.rfq.attachment(q.id, attId);
@@ -328,10 +317,18 @@ export default function QuoteDetail({ id }: { id: string }) {
               <ClipboardCheck size={15} aria-hidden /> Start review
             </button>
           )}
-          <button type="button" className={btn.secondary} disabled={busy === "pdf"} onClick={downloadPdf}>
-            {busy === "pdf" ? <Loader2 size={15} className="animate-spin" /> : <Download size={15} aria-hidden />}
-            {q.status === "new" || q.status === "in_review" ? "Draft PDF" : "Quote PDF"}
-          </button>
+          {/* Print on the company pad · letterhead PDF · email it. */}
+          <DocumentActions
+            variant="inline"
+            docType="quote"
+            id={q.id}
+            number={q.reference}
+            customerEmail={q.email || undefined}
+            pdfUrl={(mode) => `/site/rfq/${q.id}/quote-pdf/?download=1&mode=${mode}`}
+            pdfLabel={q.status === "new" || q.status === "in_review" ? "Draft PDF" : "Quote PDF"}
+            buttonClassName={btn.secondary}
+            className="contents"
+          />
           {canSend && (
             <button type="button" className={btn.secondary} disabled={!!busy} onClick={() => { setSendResult(null); setSendOpen(true); }}>
               <Send size={15} aria-hidden /> Send quote

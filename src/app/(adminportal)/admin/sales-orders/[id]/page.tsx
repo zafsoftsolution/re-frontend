@@ -12,7 +12,6 @@ import {
   ChevronRight,
   Circle,
   ClipboardCheck,
-  Download,
   FileCheck2,
   History,
   Loader2,
@@ -40,13 +39,16 @@ import {
   ActionBtn,
   Callout,
   DocStyles,
+  DocumentActions,
   Field,
   KPI,
   Meta,
   ProductQuickSearch,
   Row,
+  UnitInput,
   fmtDate,
   fmtMoney,
+  normalizeUnit,
 } from "@/components/admin/doc";
 import {
   FulfilmentPill,
@@ -448,7 +450,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
                         <div className="sticky left-4 max-w-[calc(100vw-4.5rem)] sm:static sm:max-w-none">
                           <LineEditor
                             // Re-seed the form whenever the server's values change.
-                            key={[l.quantity, l.unit_price, l.discount_pct, l.tax_pct, l.qty_to_source, l.preferred_supplier?.id, l.estimated_unit_cost, l.unit_cost, l.cost_source, l.product?.id, l.product_name, l.part_number_text, l.description].join("|")}
+                            key={[l.quantity, l.unit_price, l.discount_pct, l.tax_pct, l.qty_to_source, l.preferred_supplier?.id, l.estimated_unit_cost, l.unit_cost, l.cost_source, l.product?.id, l.product_name, l.part_number_text, l.description, l.unit, l.remarks].join("|")}
                             line={l}
                             locked={so.locked || cancelled}
                             suppliers={suppliers}
@@ -512,17 +514,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
                 if (!ok) return;
                 await run(`challan:${chId}`, () => djangoAdmin.deliveryChallans.cancel(chId), "Challan cancelled");
               }}
-              onPdf={async (chId, number) => {
-                setBusy(`pdf:${chId}`);
-                try {
-                  const f = await djangoAdmin.salesOrders.downloadChallanPdf(so.id, chId, number);
-                  toast.success("Challan downloaded", f);
-                } catch (e) {
-                  toast.error("Couldn't download challan", apiMsg(e));
-                } finally {
-                  setBusy(null);
-                }
-              }}
+              onSent={() => load()}
             />
           )}
 
@@ -580,25 +572,14 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
               />
             )}
             {so.invoice_number && (
-              <ActionBtn
-                icon={<Download size={14} />}
-                label="Download invoice (PDF)"
+              <DocumentActions
+                docType="invoice"
+                id={so.id}
+                number={so.invoice_number}
                 hint={so.invoice_number}
-                busy={busy === "pdf"}
-                onClick={async () => {
-                  setBusy("pdf");
-                  try {
-                    const f = await djangoAdmin.salesOrders.downloadInvoicePdf(
-                      so.id,
-                      so.invoice_number ?? so.order_number,
-                    );
-                    toast.success("Invoice downloaded", f);
-                  } catch (e) {
-                    toast.error("Couldn't download invoice", apiMsg(e));
-                  } finally {
-                    setBusy(null);
-                  }
-                }}
+                customerEmail={so.customer.email || undefined}
+                pdfUrl={(mode) => `/inventory/sales-orders/${so.id}/invoice-pdf/?mode=${mode}`}
+                onSent={() => load()}
               />
             )}
             {canDeliver && !deliverMode && (
@@ -713,6 +694,13 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
             {so.customer.company && <Meta label="Company" value={so.customer.company} />}
             {so.customer.phone && <Meta label="Phone" value={formatPhone(so.customer.phone)} />}
             {so.customer.email && <Meta label="Email" value={<span className="break-all">{so.customer.email}</span>} />}
+            <CustomerReferenceEdit
+              key={so.customer_reference ?? ""}
+              orderId={so.id}
+              value={so.customer_reference ?? ""}
+              disabled={cancelled}
+              onSaved={setSo}
+            />
             <Meta label="Warehouse" value={so.warehouse?.name ?? "—"} />
             <Meta label="Fulfilment" value={<FulfilmentPill status={so.fulfilment_status} cancelled={cancelled} />} />
             <Meta label="Payment" value={<PaymentPill status={so.payment_status} />} />
@@ -1207,6 +1195,8 @@ function LineEditor({
     product_name: l.product_name,
     part_number_text: l.part_number_text,
     description: l.description,
+    unit: normalizeUnit(l.unit),
+    remarks: l.remarks ?? "",
   };
   const [v, setV] = useState(init);
   const [saving, setSaving] = useState(false);
@@ -1247,6 +1237,9 @@ function LineEditor({
         case "discount_pct":
         case "tax_pct":
           patch[k] = Number(v[k]) || 0;
+          break;
+        case "unit":
+          patch.unit = normalizeUnit(v.unit);
           break;
         default:
           patch[k] = v[k];
@@ -1310,6 +1303,12 @@ function LineEditor({
         <Field label="Tax %">
           <input type="number" min={0} max={100} step="0.01" value={v.tax_pct} onChange={set("tax_pct")} disabled={locked} className="input tabular" />
         </Field>
+        <Field label="Unit" hint="Printed on invoice & challan">
+          <UnitInput value={v.unit} onChange={(u) => setV((p) => ({ ...p, unit: u }))} disabled={locked} />
+        </Field>
+        <Field label="Remarks" hint="Challan remarks column" className="col-span-2 md:col-span-3">
+          <input value={v.remarks} onChange={set("remarks")} maxLength={200} className="input" placeholder="e.g. Sample, Urgent, Replace" />
+        </Field>
         {isFreeText && (
           <>
             <Field label="Part name" className="col-span-2">
@@ -1326,7 +1325,7 @@ function LineEditor({
       </div>
       {locked && (
         <p className="text-[11px] text-ink/55 inline-flex items-center gap-1.5">
-          <Lock size={11} /> Invoice issued — quantity, price, discount and tax are locked.
+          <Lock size={11} /> Invoice issued — quantity, price, discount, tax and unit are locked.
         </p>
       )}
 
@@ -1402,18 +1401,83 @@ function LineEditor({
   );
 }
 
+// ─── Customer PO / work order no. ───────────────────────────────────────────
+
+function CustomerReferenceEdit({
+  orderId,
+  value,
+  disabled,
+  onSaved,
+}: {
+  orderId: string;
+  value: string;
+  disabled?: boolean;
+  onSaved: (so: SalesOrderShape) => void;
+}) {
+  const toast = useToast();
+  const [draft, setDraft] = useState(value);
+  const [saving, setSaving] = useState(false);
+  const dirty = draft.trim() !== value;
+
+  async function save() {
+    setSaving(true);
+    try {
+      const so = await djangoAdmin.salesOrders.update(orderId, { customer_reference: draft.trim() });
+      onSaved(so);
+      toast.success("Customer PO saved");
+    } catch (e) {
+      toast.error("Couldn't save customer PO", apiMsg(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div>
+      <label htmlFor={`cref-${orderId}`} className="text-[11px] tracking-[0.18em] uppercase text-ink/45 block mb-1">
+        Customer PO / work order no.
+      </label>
+      <div className="flex items-center gap-2">
+        <input
+          id={`cref-${orderId}`}
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && dirty) save();
+          }}
+          maxLength={64}
+          disabled={disabled || saving}
+          placeholder="Printed as PO No"
+          className="input"
+        />
+        {dirty && (
+          <button
+            type="button"
+            onClick={save}
+            disabled={saving}
+            className="h-9 px-3 rounded-md bg-navy text-cream text-xs hover:opacity-90 disabled:opacity-40 inline-flex items-center gap-1.5 shrink-0"
+          >
+            {saving && <Loader2 size={12} className="animate-spin" />}
+            Save
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 // ─── Challans ───────────────────────────────────────────────────────────────
 
 function ChallanList({
   so,
   busy,
   onCancel,
-  onPdf,
+  onSent,
 }: {
   so: SalesOrderShape;
   busy: string | null;
   onCancel: (id: string, number: string) => void;
-  onPdf: (id: string, number: string) => void;
+  onSent: () => void;
 }) {
   return (
     <section className="bg-white border border-[var(--jmn-line)] rounded-lg overflow-hidden">
@@ -1463,24 +1527,26 @@ function ChallanList({
                   </p>
                 )}
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
                 {c.status === "posted" && (
-                  <button
-                    type="button"
-                    onClick={() => onPdf(c.id, c.number)}
-                    disabled={busy === `pdf:${c.id}`}
-                    className="h-8 px-3 rounded-md text-xs border border-[var(--jmn-line)] hover:bg-[#FAFAFA] inline-flex items-center gap-1.5 disabled:opacity-50"
-                  >
-                    {busy === `pdf:${c.id}` ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
-                    PDF
-                  </button>
+                  <DocumentActions
+                    variant="inline"
+                    docType="challan"
+                    id={c.id}
+                    number={c.number}
+                    customerEmail={so.customer.email || undefined}
+                    pdfUrl={(mode) =>
+                      `/inventory/sales-orders/${so.id}/challan-pdf/?challan=${encodeURIComponent(c.id)}&mode=${mode}`
+                    }
+                    onSent={onSent}
+                  />
                 )}
                 {c.status !== "cancelled" && (
                   <button
                     type="button"
                     onClick={() => onCancel(c.id, c.number)}
                     disabled={busy === `challan:${c.id}`}
-                    className="h-8 px-3 rounded-md text-xs border border-rose-200 text-rose-700 hover:bg-rose-50 inline-flex items-center gap-1.5 disabled:opacity-50"
+                    className="h-9 px-3 rounded-md text-xs border border-rose-200 text-rose-700 hover:bg-rose-50 inline-flex items-center gap-1.5 disabled:opacity-50"
                   >
                     {busy === `challan:${c.id}` && <Loader2 size={12} className="animate-spin" />}
                     Cancel

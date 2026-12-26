@@ -12,7 +12,6 @@ import {
   AlertTriangle,
   ArrowLeft,
   Ban,
-  Download,
   FileMinus2,
   FilePlus2,
   FileText,
@@ -35,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { formatPhone, isValidPhone } from "@/lib/phone";
 import {
+  CUSTOMER_PATHS,
   SEGMENT_LABEL,
   apiErrorMessage,
   customerAdjustmentsApi,
@@ -74,6 +74,7 @@ import {
 import ReceivePaymentDialog from "@/components/admin/customers/ReceivePaymentDialog";
 import { AdjustmentDialog, VoidDialog } from "@/components/admin/customers/ActionDialogs";
 import StatementPanel from "@/components/admin/customers/StatementPanel";
+import DocumentActions from "@/components/admin/doc/DocumentActions";
 import LoginAccountCard from "@/components/admin/customers/LoginAccountCard";
 
 type TabKey = "overview" | "invoices" | "payments" | "statement" | "contacts" | "activity";
@@ -253,7 +254,10 @@ export default function CustomerDetailPage({ params }: { params: Promise<{ id: s
           />
         )}
         {tab === "payments" && <PaymentsTab customer={cust} rev={rev} onChanged={changed} onReceive={() => setPaying({})} />}
-        {tab === "statement" && <StatementPanel key={rev} customer={cust} />}
+        {tab === "statement" && <StatementPanel
+            key={rev}
+            customer={{ ...cust, email: cust.email || cust.primary_contact?.email || "" }}
+          />}
         {tab === "contacts" && <ContactsTab customer={cust} onChanged={changed} />}
         {tab === "activity" && <ActivityTab customer={cust} rev={rev} onChanged={changed} />}
       </TabPanel>
@@ -559,7 +563,7 @@ function PaymentsTab({
   const pays = useApi(`payments:${customer.id}:${rev}`, () => customerPaymentsApi.list({ customer: customer.id }));
   const adjs = useApi(`adjustments:${customer.id}:${rev}`, () => customerAdjustmentsApi.list(customer.id));
   const [voiding, setVoiding] = useState<{ kind: "payment" | "adjustment"; id: string; number: string } | null>(null);
-  const [downloading, setDownloading] = useState<string | null>(null);
+  const customerEmail = customer.email || customer.primary_contact?.email || "";
 
   return (
     <div className="space-y-6">
@@ -636,26 +640,14 @@ function PaymentsTab({
                     </td>
                     <td className="px-4 py-2.5">
                       <div className="flex items-center justify-end gap-1">
-                        <button
-                          type="button"
-                          className={btnCls.icon}
-                          disabled={downloading === p.id}
-                          onClick={async () => {
-                            setDownloading(p.id);
-                            try {
-                              const f = await customerPaymentsApi.downloadReceipt(p.id, p.number);
-                              toast.success("Receipt downloaded", f);
-                            } catch (e) {
-                              toast.error("Couldn't download receipt", apiErrorMessage(e));
-                            } finally {
-                              setDownloading(null);
-                            }
-                          }}
-                          title="Money receipt PDF"
-                          aria-label={`Download receipt ${p.number}`}
-                        >
-                          {downloading === p.id ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />}
-                        </button>
+                        <DocumentActions
+                          variant="icon"
+                          docType="receipt"
+                          id={p.id}
+                          number={p.number}
+                          customerEmail={customerEmail || undefined}
+                          pdfUrl={(mode) => `${CUSTOMER_PATHS.receiptPdf(p.id)}?mode=${mode}`}
+                        />
                         {p.status !== "void" && (
                           <button
                             type="button"

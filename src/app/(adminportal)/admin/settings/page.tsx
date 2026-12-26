@@ -19,11 +19,13 @@ import {
   Building2,
   CheckCircle2,
   FileSignature,
+  FileText,
   Globe,
   Image as ImageIcon,
   Loader2,
   Megaphone,
   Package,
+  Printer,
   RotateCcw,
   Save,
   ShieldAlert,
@@ -31,6 +33,8 @@ import {
 } from "lucide-react";
 import {
   djangoAdmin,
+  openPdfInNewTab,
+  type DocMode,
   type SiteSettingsShape,
   type SiteSettingsUpdateInput,
 } from "@/lib/django-admin";
@@ -41,6 +45,7 @@ import { isValidBdPhone } from "@/lib/admin/quotes";
 
 type TabKey =
   | "sales"
+  | "documents"
   | "general"
   | "branding"
   | "shipping"
@@ -60,6 +65,12 @@ const TABS: Array<{
     label: "Sales & quotes",
     icon: FileSignature,
     description: "Quote-only vs mixed selling, quotation defaults.",
+  },
+  {
+    key: "documents",
+    label: "Documents & pad",
+    icon: Printer,
+    description: "Printing on the company pad, letterhead PDFs, invoice terms, email text.",
   },
   {
     key: "general",
@@ -111,6 +122,11 @@ const TABS: Array<{
 // written never depends on the request's Accept-Language.
 const TAB_FIELDS: Record<TabKey, Array<keyof SiteSettingsShape>> = {
   sales: ["sales_mode", "company_bin", "quote_validity_days", "quote_terms"],
+  documents: [
+    "pad_top_mm", "pad_bottom_mm", "pad_side_mm",
+    "letterhead_tagline", "company_tin", "doc_show_watermark",
+    "invoice_terms", "email_doc_message",
+  ],
   general: [
     "site_name", "site_tagline_en", "site_tagline_bn",
     "contact_email", "contact_phone", "whatsapp_number",
@@ -352,6 +368,7 @@ export default function AdminSettings() {
 
           <div className="px-6 py-5 flex-1 overflow-y-auto space-y-5">
             {tab === "sales" && <SalesTab value={draft} server={server} onChange={set} />}
+            {tab === "documents" && <DocumentsTab value={draft} onChange={set} dirty={tabDirty} />}
             {tab === "general" && (
               <GeneralTab value={draft} onChange={set} />
             )}
@@ -1412,6 +1429,143 @@ function SalesTab({
   );
 }
 
+// [field, label, min, max] — whole millimetres (server validates the same range).
+const PAD_MARGINS: Array<[ "pad_top_mm" | "pad_bottom_mm" | "pad_side_mm", string, number, number ]> = [
+  ["pad_top_mm", "Top margin", 0, 150],
+  ["pad_bottom_mm", "Bottom margin", 0, 150],
+  ["pad_side_mm", "Side margins", 5, 60],
+];
+
+const PAD_DEFAULTS = { pad_top_mm: 45, pad_bottom_mm: 32, pad_side_mm: 15 } as const;
+
+function DocumentsTab({
+  value,
+  onChange,
+  dirty,
+}: {
+  value: SiteSettingsShape;
+  onChange: Setter;
+  dirty: boolean;
+}) {
+  const toast = useToast();
+  const [busy, setBusy] = useState<DocMode | null>(null);
+
+  async function openTest(mode: DocMode) {
+    setBusy(mode);
+    try {
+      await openPdfInNewTab(djangoAdmin.documents.padTestPath(mode));
+    } catch (e) {
+      toast.error("Couldn't open the test page", (e as Error).message);
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const btnCls =
+    "h-10 px-4 inline-flex items-center justify-center gap-2 bg-white border border-re-ink text-re-ink text-[13px] font-medium hover:bg-re-steel-50 disabled:opacity-50 transition-colors";
+
+  return (
+    <>
+      <p className="text-[13px] text-ink/70 max-w-2xl">
+        Every invoice, challan, quotation, statement, money receipt and purchase order has two
+        versions. <strong className="text-navy">Print on pad</strong> prints only the body, for the
+        pre-printed company pad. <strong className="text-navy">Download / Email</strong> uses the
+        letterhead PDF, which draws the pad for you.
+      </p>
+
+      <Section title="Pad free area">
+        <p className="text-[12px] text-ink/60 -mt-1">
+          The blank space between the pad&rsquo;s printed header and footer. Measure it on a real
+          sheet with a ruler. Both PDF versions use the same positions.
+        </p>
+        <Row cols={3}>
+          {PAD_MARGINS.map(([k, label, min, max]) => (
+            <Field key={k} label={`${label} (mm)`} hint={`Default ${PAD_DEFAULTS[k]} mm`}>
+              <input
+                type="number"
+                inputMode="numeric"
+                min={min}
+                max={max}
+                step={1}
+                value={value[k] ?? PAD_DEFAULTS[k]}
+                onChange={(e) => onChange(k, e.target.value === "" ? 0 : Math.round(Number(e.target.value)))}
+                className="stg-input tabular"
+              />
+            </Field>
+          ))}
+        </Row>
+        <div className="flex flex-wrap items-center gap-2">
+          <button type="button" className={btnCls} disabled={!!busy} onClick={() => openTest("pad")}>
+            {busy === "pad" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Printer size={14} aria-hidden />}
+            Print pad test page
+          </button>
+          <button type="button" className={btnCls} disabled={!!busy} onClick={() => openTest("letterhead")}>
+            {busy === "letterhead" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileText size={14} aria-hidden />}
+            Preview letterhead
+          </button>
+        </div>
+        <p className="text-[12px] text-ink/60">
+          {dirty
+            ? "Save first: the test page uses the saved margins."
+            : "Print the test page on a pad sheet at 100% scale (not “fit to page”). The dashed box should sit inside the blank area."}
+        </p>
+      </Section>
+
+      <Section title="Letterhead PDF">
+        <Field label="Tagline" hint="Italic line under RAKIB ENTERPRISE on letterhead PDFs.">
+          <input
+            value={value.letterhead_tagline ?? ""}
+            onChange={(e) => onChange("letterhead_tagline", e.target.value)}
+            placeholder="Quality machine parts give you the best production."
+            className="stg-input"
+          />
+        </Field>
+        <Row cols={2}>
+          <Field label="Company TIN" hint="Only shown on letterhead PDFs if filled. Leave blank to hide it.">
+            <input
+              value={value.company_tin ?? ""}
+              onChange={(e) => onChange("company_tin", e.target.value)}
+              className="stg-input tabular"
+              autoComplete="off"
+            />
+          </Field>
+          <div className="sm:pt-6">
+            <Toggle
+              label="Faint RE watermark"
+              hint="Large, very light logo in the middle of letterhead pages."
+              checked={value.doc_show_watermark ?? true}
+              onChange={(v) => onChange("doc_show_watermark", v)}
+            />
+          </div>
+        </Row>
+      </Section>
+
+      <Section title="Invoice & email text">
+        <Field label="Invoice terms" hint="One term per line — printed at the bottom of invoices.">
+          <textarea
+            value={value.invoice_terms ?? ""}
+            onChange={(e) => onChange("invoice_terms", e.target.value)}
+            rows={4}
+            placeholder={"Goods once sold are not returnable.\nPayment within 30 days."}
+            className="stg-input"
+          />
+        </Field>
+        <Field
+          label="Email message"
+          hint="Default body when you email a document. {customer}, {doc}, {number} and {site} are filled in for you."
+        >
+          <textarea
+            value={value.email_doc_message ?? ""}
+            onChange={(e) => onChange("email_doc_message", e.target.value)}
+            rows={6}
+            className="stg-input"
+          />
+        </Field>
+      </Section>
+    </>
+  );
+}
+
 function isValidContactPhone(v: string): boolean {
   if (!v) return true;
   const d = v.replace(/\D/g, "");
@@ -1426,6 +1580,13 @@ function validateTab(tab: TabKey, v: SiteSettingsShape): string | null {
     if (!isValidContactPhone(v.contact_phone)) return "Contact phone looks incomplete.";
   }
   if (tab === "sales" && (v.quote_validity_days ?? 0) > 365) return "Validity can be at most 365 days.";
+  if (tab === "documents") {
+    for (const [k, label, min, max] of PAD_MARGINS) {
+      const n = Number(v[k]);
+      if (!Number.isInteger(n) || n < min || n > max)
+        return `${label} must be a whole number between ${min} and ${max} mm.`;
+    }
+  }
   return null;
 }
 

@@ -908,6 +908,20 @@ export interface SiteSettingsShape {
   // Maintenance
   maintenance_mode: boolean;
   maintenance_message: string;
+  // Documents & pad (printing on the pre-printed company pad)
+  /** Free space at the top of the pad, mm (default 45). */
+  pad_top_mm: number;
+  /** Free space at the bottom of the pad, mm (default 32). */
+  pad_bottom_mm: number;
+  /** Left/right margin, mm (default 15). */
+  pad_side_mm: number;
+  letterhead_tagline: string;
+  /** Only printed on letterhead PDFs, and only when filled. */
+  company_tin: string;
+  doc_show_watermark: boolean;
+  invoice_terms: string;
+  /** Default email body; placeholders {customer} {doc} {number}. */
+  email_doc_message: string;
   // Meta
   updated_at: string;
   updated_by: string | null;
@@ -1081,6 +1095,10 @@ export interface SalesLine {
   discount_pct: string;
   tax_pct: string;
   total: string;
+  /** Unit of measure printed on invoice / challan ("PCS", "SET", …). */
+  unit?: string;
+  /** Per-line remark printed in the challan's Remarks column. */
+  remarks?: string;
   qty_allocated: number;
   qty_delivered: number;
   qty_held: number;
@@ -1131,6 +1149,8 @@ export interface SalesOrderShape {
   id: string;
   order_number: string;
   invoice_number: string | null;
+  /** Customer's own PO / work-order number ("PO No" on invoice + challan). */
+  customer_reference?: string;
   invoiced_at: string | null;
   status: string;
   payment_status: string;
@@ -1183,6 +1203,9 @@ interface SalesLineCommonInput {
   tax_pct?: number | string;
   preferred_supplier?: string | null;
   estimated_unit_cost?: number | string | null;
+  /** Unit of measure; server default "PCS" (or the product's unit). */
+  unit?: string;
+  remarks?: string;
 }
 
 export interface SalesCatalogLineInput extends SalesLineCommonInput {
@@ -1212,6 +1235,8 @@ export interface SalesOrderCreateInput {
   customer_company?: string;
   customer_phone?: string;
   customer_email?: string;
+  /** Customer's PO / work-order no. */
+  customer_reference?: string;
   warehouse?: string | null;
   notes?: string;
   internal_notes?: string;
@@ -1231,6 +1256,7 @@ export type SalesOrderUpdateInput = Partial<
     | "customer_company"
     | "customer_phone"
     | "customer_email"
+    | "customer_reference"
     | "warehouse"
     | "notes"
     | "internal_notes"
@@ -1247,6 +1273,8 @@ export interface SalesOrderItemPatch {
   qty_to_source?: number;
   /** Sets cost_source = manual. */
   manual_unit_cost?: number | string | null;
+  /** Printed in the challan Remarks column. */
+  remarks?: string;
   // Before invoice only:
   quantity?: number;
   unit_price?: number | string;
@@ -1255,6 +1283,7 @@ export interface SalesOrderItemPatch {
   product_name?: string;
   part_number_text?: string;
   description?: string;
+  unit?: string;
 }
 
 export interface SourcingLineInput {
@@ -1781,6 +1810,91 @@ export function saveBlob(blob: Blob, filename: string): void {
   a.click();
   a.remove();
   setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
+
+// ─── Customer documents: pad / letterhead PDFs + email ──────────────────────
+
+/** `pad` = body only, for printing ON the pre-printed company pad;
+ *  `letterhead` = body + digital recreation of the pad (download / email). */
+export type DocMode = "pad" | "letterhead";
+
+export type DocType =
+  | "invoice"
+  | "challan"
+  | "quote"
+  | "statement"
+  | "receipt"
+  | "purchase_order";
+
+/** Append `mode=` to a PDF endpoint path (keeps any existing query). */
+export function withDocMode(path: string, mode: DocMode): string {
+  const [base, qs = ""] = path.split("?");
+  const params = new URLSearchParams(qs);
+  params.set("mode", mode);
+  return `${base}?${params.toString()}`;
+}
+
+/**
+ * Fetch a PDF with auth and show it in a new tab, where the browser's own
+ * print dialog prints it (on the pad). The tab is opened synchronously in
+ * the click handler so pop-up blockers allow it, then pointed at the blob.
+ */
+export async function openPdfInNewTab(path: string): Promise<void> {
+  const win = typeof window !== "undefined" ? window.open("", "_blank") : null;
+  try {
+    const { blob } = await fetchBlob(path);
+    const pdf = blob.type === "application/pdf" ? blob : new Blob([blob], { type: "application/pdf" });
+    const url = URL.createObjectURL(pdf);
+    if (win) win.location.href = url;
+    else window.open(url, "_blank");
+    setTimeout(() => URL.revokeObjectURL(url), 120_000);
+  } catch (e) {
+    win?.close();
+    throw e;
+  }
+}
+
+/** Fetch a PDF with auth and save it; returns the filename used. */
+export async function downloadPdf(path: string, fallbackName: string): Promise<string> {
+  const { blob, filename } = await fetchBlob(path);
+  const name = filename || fallbackName;
+  saveBlob(blob, name);
+  return name;
+}
+
+export interface DocumentEmailShape {
+  id: string;
+  doc_type: DocType;
+  object_id: string;
+  number: string;
+  /** Attachment filename, e.g. INV-26-000004.pdf. */
+  filename?: string;
+  to: string[];
+  cc: string[];
+  subject: string;
+  body: string;
+  status: "sent" | "failed";
+  error: string;
+  sent_by: string | { id?: string; email?: string; name?: string } | null;
+  sent_at: string;
+}
+
+export interface DocumentEmailDefaults {
+  to: string[];
+  cc: string[];
+  subject: string;
+  message: string;
+}
+
+export interface DocumentSendInput {
+  doc_type: DocType;
+  id: string;
+  to: string[];
+  cc?: string[];
+  subject?: string;
+  message?: string;
+  /** Statement only: the period, same names as the statement query. */
+  statement_params?: { from: string; to: string };
 }
 
 /** Multipart POST with auth + refresh-retry; parses JSON on success AND on
@@ -2845,6 +2959,31 @@ export const djangoAdmin = {
       request<FinancialsResponse>("/inventory/financials/", {
         query: { days },
       }),
+  },
+
+  // ── Customer documents: email a letterhead PDF, sent log, pad test ───────
+  documents: {
+    /** Renders the LETTERHEAD PDF server-side and emails it as an attachment. */
+    send: (payload: DocumentSendInput) =>
+      request<DocumentEmailShape>("/inventory/documents/send/", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    /** Emails already sent for one document, newest first. */
+    sent: async (docType: DocType, id: string): Promise<DocumentEmailShape[]> => {
+      const data = await request<DocumentEmailShape[] | PaginatedResponse<DocumentEmailShape>>(
+        "/inventory/documents/sent/",
+        { query: { doc_type: docType, id } },
+      );
+      const rows = Array.isArray(data) ? data : data.results ?? [];
+      return [...rows].sort((a, b) => (b.sent_at || "").localeCompare(a.sent_at || ""));
+    },
+    emailDefaults: (docType: DocType, id: string) =>
+      request<DocumentEmailDefaults>("/inventory/documents/email-defaults/", {
+        query: { doc_type: docType, id },
+      }),
+    /** Alignment sheet: dashed body-area box + mm rulers. */
+    padTestPath: (mode: DocMode) => `/inventory/documents/pad-test/?mode=${mode}`,
   },
 
   // ── Site settings (singleton) ─────────────────────────────────────────────

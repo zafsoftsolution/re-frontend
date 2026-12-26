@@ -8,6 +8,8 @@ export { default as QtyStepper } from "./QtyStepper";
 export { default as CreateProductModal, loadProductFormOptions } from "./CreateProductModal";
 export { default as CustomerSearch } from "./CustomerSearch";
 export { default as DocStyles } from "./DocStyles";
+export { default as UnitInput, DOC_UNITS, DEFAULT_UNIT, normalizeUnit } from "./UnitInput";
+export { default as DocumentActions, type DocumentActionsProps } from "./DocumentActions";
 export {
   ActionBtn,
   Callout,

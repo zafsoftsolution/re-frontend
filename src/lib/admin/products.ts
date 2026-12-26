@@ -37,6 +37,8 @@ export interface AdminProductRow {
   /** ISO-2 country of origin ("" = not set). */
   origin_country: string;
   quality_grade?: string;
+  /** Unit of measure ("PCS" default) — default for new invoice lines. */
+  unit: string;
   total_stock: number;
   available_qty: number;
   availability?: string;
@@ -73,6 +75,7 @@ export function normalizeAdminProduct(raw: unknown): AdminProductRow {
     currency: typeof p.currency === "string" && p.currency ? p.currency : "BDT",
     images: strArray(p.images),
     origin_country: typeof p.origin_country === "string" ? p.origin_country.toUpperCase() : "",
+    unit: typeof p.unit === "string" && p.unit.trim() ? p.unit.trim().toUpperCase() : "PCS",
     colors: objArray<VariantColor>(p.colors, "name"),
     sizes: objArray<VariantSize>(p.sizes, "label"),
     total_stock: num(p.total_stock),

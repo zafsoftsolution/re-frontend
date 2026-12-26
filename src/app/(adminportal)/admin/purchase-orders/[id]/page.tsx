@@ -8,7 +8,6 @@ import {
   ArrowRight,
   CheckCircle2,
   ClipboardCheck,
-  Download,
   History,
   Info,
   Loader2,
@@ -27,7 +26,7 @@ import {
 } from "@/lib/django-admin";
 import PageHeader from "@/components/admin/PageHeader";
 import CreatePurchaseReturn from "@/components/admin/CreatePurchaseReturn";
-import { ActionBtn, Callout, KPI, Meta, Row } from "@/components/admin/doc";
+import { ActionBtn, Callout, DocumentActions, KPI, Meta, Row } from "@/components/admin/doc";
 import { useConfirm, useToast } from "@/context/FeedbackContext";
 import { variantLabel } from "@/lib/admin/products";
 import { cn } from "@/lib/utils";
@@ -518,29 +517,12 @@ export default function PurchaseOrderDetail({
             {po.status !== "draft" &&
               po.status !== "awaiting_approval" &&
               po.status !== "cancelled" && (
-                <ActionBtn
-                  icon={<Download size={14} />}
-                  label="Download invoice (PDF)"
-                  hint="Printable, supplier-ready"
-                  busy={busy === "pdf"}
-                  onClick={async () => {
-                    setBusy("pdf");
-                    try {
-                      const filename =
-                        await djangoAdmin.purchaseOrders.downloadInvoicePdf(
-                          po.id,
-                          po.number,
-                        );
-                      toast.success("Invoice downloaded", filename);
-                    } catch (e) {
-                      toast.error(
-                        "Couldn't download invoice",
-                        (e as Error).message,
-                      );
-                    } finally {
-                      setBusy(null);
-                    }
-                  }}
+                <DocumentActions
+                  docType="purchase_order"
+                  id={po.id}
+                  number={po.number}
+                  hint={po.number}
+                  pdfUrl={(mode) => `/inventory/purchase-orders/${po.id}/invoice-pdf/?mode=${mode}`}
                 />
               )}
             {po.status === "draft" && (

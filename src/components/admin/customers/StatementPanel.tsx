@@ -8,11 +8,13 @@
 
 import { useId, useState } from "react";
 import Link from "next/link";
-import { Download, FileSpreadsheet, Loader2, Printer } from "lucide-react";
+import { FileSpreadsheet, Loader2 } from "lucide-react";
+import DocumentActions from "@/components/admin/doc/DocumentActions";
 import { useToast } from "@/context/FeedbackContext";
 import { formatTaka } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import {
+  CUSTOMER_PATHS,
   PERIOD_PRESETS,
   STATEMENT_TYPE_LABEL,
   apiErrorMessage,
@@ -38,7 +40,7 @@ function docHref(l: StatementLine): string | null {
 export default function StatementPanel({
   customer,
 }: {
-  customer: { id: string; name: string; customer_number: string };
+  customer: { id: string; name: string; customer_number: string; email?: string };
 }) {
   const toast = useToast();
   const uid = useId();
@@ -46,7 +48,7 @@ export default function StatementPanel({
   const initial = presetRange("this_fy");
   const [from, setFrom] = useState(initial.from);
   const [to, setTo] = useState(initial.to);
-  const [busy, setBusy] = useState<"pdf" | "csv" | "print" | null>(null);
+  const [busy, setBusy] = useState<"csv" | null>(null);
 
   const valid = !!from && !!to && from <= to;
   const st = useApi(valid ? `statement:${customer.id}:${from}:${to}` : null, () =>
@@ -62,18 +64,11 @@ export default function StatementPanel({
     }
   }
 
-  async function run(kind: "pdf" | "csv" | "print") {
-    setBusy(kind);
+  async function exportCsv() {
+    setBusy("csv");
     try {
-      if (kind === "pdf") {
-        const f = await customersApi.downloadStatementPdf(customer.id, from, to, customer.customer_number);
-        toast.success("Statement downloaded", f);
-      } else if (kind === "csv") {
-        const f = await customersApi.downloadStatementCsv(customer.id, from, to, customer.customer_number);
-        toast.success("Statement exported", f);
-      } else {
-        await customersApi.printStatement(customer.id, from, to);
-      }
+      const f = await customersApi.downloadStatementCsv(customer.id, from, to, customer.customer_number);
+      toast.success("Statement exported", f);
     } catch (e) {
       toast.error("Couldn't get the statement", apiErrorMessage(e));
     } finally {
@@ -144,17 +139,24 @@ export default function StatementPanel({
             </div>
           </div>
           <div className="flex flex-wrap gap-2 ml-auto">
-            <button type="button" disabled={!valid || !!busy} onClick={() => run("pdf")} className={btnCls.primary}>
-              {busy === "pdf" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Download size={14} aria-hidden />}
-              PDF
-            </button>
-            <button type="button" disabled={!valid || !!busy} onClick={() => run("csv")} className={btnCls.secondary}>
+            {/* Print on pad · letterhead PDF · email, for the chosen period. */}
+            <DocumentActions
+              variant="inline"
+              docType="statement"
+              id={customer.id}
+              number={`statement-${customer.customer_number || customer.id}-${from}-to-${to}`}
+              customerEmail={customer.email || undefined}
+              pdfUrl={(mode) =>
+                `${CUSTOMER_PATHS.statementPdf(customer.id)}${customersApi.statementQuery(from, to)}&mode=${mode}`
+              }
+              statementParams={{ from, to }}
+              disabled={!valid}
+              buttonClassName={btnCls.secondary}
+              className="contents"
+            />
+            <button type="button" disabled={!valid || !!busy} onClick={exportCsv} className={btnCls.secondary}>
               {busy === "csv" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileSpreadsheet size={14} aria-hidden />}
               CSV
-            </button>
-            <button type="button" disabled={!valid || !!busy} onClick={() => run("print")} className={btnCls.secondary}>
-              {busy === "print" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Printer size={14} aria-hidden />}
-              Print
             </button>
           </div>
         </div>

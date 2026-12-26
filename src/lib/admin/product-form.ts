@@ -26,6 +26,7 @@ export const PRODUCT_INITIAL_VALUES: Record<string, unknown> = {
   sales_mode: "inherit",
   price_on_request: false,
   min_order_quantity: 1,
+  unit: "PCS",
   availability_override: "auto",
   alt_part_numbers: [],
   origin_country: "",
@@ -148,6 +149,13 @@ export function productFormFields({
       ],
     },
     { name: "price_on_request", label: "Price on request", type: "boolean" },
+    {
+      name: "unit",
+      label: "Unit",
+      type: "text",
+      placeholder: "PCS",
+      hint: "Printed on invoices: PCS, SET, PAIR, PKT, BOX, MTR, ROLL, KG, LTR…",
+    },
     { name: "min_order_quantity", label: "Min. order qty", type: "number" },
     { name: "lead_time_days", label: "Lead time (days)", type: "number" },
     {

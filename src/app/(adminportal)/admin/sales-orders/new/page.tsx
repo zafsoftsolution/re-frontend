@@ -47,8 +47,11 @@ import {
   ProductQuickSearch,
   QtyStepper,
   Row,
+  UnitInput,
+  DEFAULT_UNIT,
   fmtMoney,
   loadProductFormOptions,
+  normalizeUnit,
 } from "@/components/admin/doc";
 import { SALES_PAYMENT_METHODS } from "@/components/admin/sales/SalesBits";
 import CustomerPicker from "@/components/admin/customers/CustomerPicker";
@@ -105,6 +108,10 @@ type DraftLine = {
   stockCost: string;
   preferred_supplier: string;
   estimated_unit_cost: string;
+  /** Unit of measure printed on invoice / challan. */
+  unit: string;
+  /** Challan remarks column. */
+  remarks: string;
   sourcingOpen: boolean;
 };
 
@@ -177,6 +184,8 @@ function lineFromProduct(raw: AdminProductRow): DraftLine {
         : String(cost),
     preferred_supplier: "",
     estimated_unit_cost: "",
+    unit: p.unit || DEFAULT_UNIT,
+    remarks: "",
     sourcingOpen: false,
   };
 }
@@ -201,6 +210,8 @@ function freeTextLine(): DraftLine {
     stockCost: "",
     preferred_supplier: "",
     estimated_unit_cost: "",
+    unit: DEFAULT_UNIT,
+    remarks: "",
     sourcingOpen: true,
   };
 }
@@ -239,6 +250,7 @@ export default function NewSalesOrderPage() {
   const [warehouseId, setWarehouseId] = useState("");
   const [paymentMethod, setPaymentMethod] = useState("");
   const [notes, setNotes] = useState("");
+  const [customerReference, setCustomerReference] = useState("");
   const [internalNotes, setInternalNotes] = useState("");
   const [docDiscount, setDocDiscount] = useState("0");
   const [docTax, setDocTax] = useState("0");
@@ -396,6 +408,8 @@ export default function NewSalesOrderPage() {
         preferred_supplier: l.preferred_supplier || null,
         estimated_unit_cost:
           l.estimated_unit_cost.trim() === "" ? null : num(l.estimated_unit_cost),
+        unit: normalizeUnit(l.unit),
+        remarks: l.remarks.trim(),
       };
       if (l.line_type === "free_text") {
         return {
@@ -433,6 +447,7 @@ export default function NewSalesOrderPage() {
         customer_email: customer ? customer.primary_contact?.email || customer.email : customerEmail.trim(),
         warehouse: warehouseId,
         payment_method: paymentMethod || undefined,
+        customer_reference: customerReference.trim() || undefined,
         notes,
         internal_notes: internalNotes,
         discount: num(docDiscount),
@@ -596,6 +611,16 @@ export default function NewSalesOrderPage() {
                     </option>
                   ))}
                 </select>
+              </Field>
+              <Field label="Customer PO / work order no." className="col-span-2" hint="Printed as PO No on invoice & challan">
+                <input
+                  value={customerReference}
+                  onChange={(e) => setCustomerReference(e.target.value)}
+                  maxLength={64}
+                  className="input"
+                  autoComplete="off"
+                  placeholder="e.g. WO-2311"
+                />
               </Field>
             </div>
           </section>
@@ -953,8 +978,8 @@ function SaleLineRows({
                 className="mt-1 inline-flex items-center gap-1 text-[10px] tracking-[0.14em] uppercase text-ink/55 hover:text-navy"
               >
                 {line.sourcingOpen ? <ChevronDown size={11} /> : <ChevronRight size={11} />}
-                Sourcing
-                {(line.preferred_supplier || estCost !== null) && (
+                Sourcing · unit
+                {(line.preferred_supplier || estCost !== null || line.remarks.trim() !== "" || line.unit !== DEFAULT_UNIT) && (
                   <span className="h-1.5 w-1.5 rounded-full bg-navy" aria-label="(filled)" />
                 )}
               </button>
@@ -1085,7 +1110,7 @@ function SaleLineRows({
 
       {line.sourcingOpen && (
         <tr id={sourcingId} className="bg-[#FAFAFA]">
-          <td colSpan={8} className="pl-16 pr-4 pb-3 pt-1">
+          <td colSpan={8} className="pl-4 sm:pl-16 pr-4 pb-3 pt-1">
             <div className="flex flex-wrap items-end gap-3">
               <Field label="Preferred supplier" className="w-[240px] max-w-full">
                 <select
@@ -1110,6 +1135,22 @@ function SaleLineRows({
                   placeholder={line.stockCost || "0.00"}
                   onChange={(e) => onChange({ estimated_unit_cost: e.target.value })}
                   className="input !h-8 tabular"
+                />
+              </Field>
+              <Field label="Unit" className="w-[110px]">
+                <UnitInput
+                  value={line.unit}
+                  onChange={(u) => onChange({ unit: u })}
+                  className="input !h-8"
+                />
+              </Field>
+              <Field label="Remarks" className="w-[240px] max-w-full">
+                <input
+                  value={line.remarks}
+                  onChange={(e) => onChange({ remarks: e.target.value })}
+                  maxLength={200}
+                  placeholder="Challan remarks"
+                  className="input !h-8"
                 />
               </Field>
               <div className="pb-1.5 text-[12px]">
