@@ -27,6 +27,7 @@ import {
   Mail,
   MessagesSquare,
   Package,
+  PackageCheck,
   PackagePlus,
   PackageSearch,
   Quote,
@@ -125,6 +126,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
     section: "Sales",
     items: [
       { label: "Sales orders", href: "/admin/sales-orders", icon: ReceiptText,
+        permission: "sales.order.view" },
+      { label: "Delivery challans", href: "/admin/challans", icon: PackageCheck,
         permission: "sales.order.view" },
       { label: "Payments received", href: "/admin/customer-payments", icon: Wallet,
         permission: ["sales.order.view", "people.customer.view"] },

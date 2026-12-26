@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { Loader2, Plus, RefreshCw } from "lucide-react";
+import { Loader2, Plus, RefreshCw, Truck } from "lucide-react";
 import {
   djangoAdmin,
   type FulfilmentStatus,
@@ -19,6 +19,7 @@ import {
   PaymentPill,
 } from "@/components/admin/sales/SalesBits";
 import { cn } from "@/lib/utils";
+import type { InvoicedFilter } from "@/lib/challans";
 
 /** Issues that mean "someone has to fill something in". */
 const NEEDS_INFO: SalesIssueCode[] = [
@@ -72,12 +73,24 @@ const columns: Column<SalesOrderListRow>[] = [
     header: "Invoice #",
     sortable: true,
     accessor: (r) => r.invoice_number ?? "",
-    render: (r) =>
-      r.invoice_number ? (
-        <span className="text-sm text-ink/80 tabular whitespace-nowrap">{r.invoice_number}</span>
-      ) : (
-        <span className="text-ink/30">—</span>
-      ),
+    render: (r) => (
+      <div className="whitespace-nowrap">
+        {r.invoice_number ? (
+          <span className="text-sm text-ink/80 tabular">{r.invoice_number}</span>
+        ) : r.status === "cancelled" ? (
+          <span className="text-ink/30">—</span>
+        ) : (
+          <span className="inline-flex items-center h-5 px-2 rounded-full bg-amber-50 ring-1 ring-amber-200 text-[10px] tracking-[0.14em] uppercase text-amber-800">
+            Not invoiced
+          </span>
+        )}
+        {(r.challan_count ?? 0) > 0 && (
+          <p className="text-[11px] text-ink/45 tabular mt-0.5">
+            {r.challan_count} challan{r.challan_count === 1 ? "" : "s"}
+          </p>
+        )}
+      </div>
+    ),
   },
   {
     key: "customer",
@@ -170,11 +183,14 @@ export default function AdminSalesOrders() {
   // Server-side `issue` filter, used by the "Needs info" tab.
   const [issue, setIssue] = useState<SalesIssueCode | "">("");
   const [issueRows, setIssueRows] = useState<{ code: string; rows: SalesOrderListRow[] } | null>(null);
+  // Server-side `invoiced` filter (all / invoiced / not invoiced).
+  const [invoiced, setInvoiced] = useState<InvoicedFilter>("all");
+  const invoicedQuery = invoiced === "all" ? undefined : invoiced;
 
   // State is only set in promise callbacks (react-hooks/set-state-in-effect).
   function fetchRows() {
     return djangoAdmin.salesOrders
-      .list({ page_size: 200, ordering: "-created_at" })
+      .list({ page_size: 200, ordering: "-created_at", invoiced: invoicedQuery })
       .then(
         (data) => {
           setError(null);
@@ -192,12 +208,13 @@ export default function AdminSalesOrders() {
 
   useEffect(() => {
     fetchRows();
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [invoiced]);
 
   useEffect(() => {
     if (!issue) return;
     let cancelled = false;
-    djangoAdmin.salesOrders.list({ issue, page_size: 200, ordering: "-created_at" }).then(
+    djangoAdmin.salesOrders.list({ issue, page_size: 200, ordering: "-created_at", invoiced: invoicedQuery }).then(
       (data) => {
         if (!cancelled) setIssueRows({ code: issue, rows: Array.isArray(data) ? data : data.results });
       },
@@ -208,7 +225,7 @@ export default function AdminSalesOrders() {
     return () => {
       cancelled = true;
     };
-  }, [issue]);
+  }, [issue, invoicedQuery]);
 
   const tab = TABS.find((t) => t.key === activeTab) ?? TABS[0];
   let filtered: SalesOrderListRow[] = rows ?? [];
@@ -235,6 +252,13 @@ export default function AdminSalesOrders() {
               <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
               Refresh
             </button>
+            <Link
+              href="/admin/sales-orders/new?type=challan"
+              className="inline-flex items-center gap-2 h-9 px-3 rounded-md text-sm border border-[var(--jmn-line)] hover:bg-[#FAFAFA]"
+            >
+              <Truck size={14} />
+              New challan
+            </Link>
             <Link
               href="/admin/sales-orders/new"
               className="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-navy text-cream text-sm hover:opacity-90"
@@ -310,6 +334,21 @@ export default function AdminSalesOrders() {
             `${r.order_number} ${r.invoice_number ?? ""} ${r.customer?.name ?? ""} ${r.customer?.company ?? ""}`
           }
           pageSize={20}
+          toolbar={
+            <label className="inline-flex items-center gap-2 text-[11px] tracking-[0.18em] uppercase text-ink/55">
+              Invoice
+              <select
+                value={invoiced}
+                onChange={(e) => setInvoiced(e.target.value as InvoicedFilter)}
+                aria-label="Filter by invoice"
+                className="h-9 px-2 rounded-md border border-[var(--jmn-line)] bg-white text-xs normal-case tracking-normal text-navy"
+              >
+                <option value="all">All</option>
+                <option value="yes">Invoiced</option>
+                <option value="no">Not invoiced</option>
+              </select>
+            </label>
+          }
           emptyTitle="No sales orders here."
           emptyDescription="Create one to book a customer order."
           emptyAction={

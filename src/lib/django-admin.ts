@@ -1120,6 +1120,19 @@ export interface SalesLine {
 
 export type ChallanStatus = "draft" | "posted" | "cancelled";
 
+/** One delivered line on a challan. Never carries a price. */
+export interface DeliveryChallanItem {
+  order_item: string;
+  product_name: string;
+  part_number?: string;
+  quantity: number;
+  unit?: string;
+}
+
+/**
+ * A delivery challan (`challan_data` on the backend). By design it has no
+ * price / amount fields: a challan never shows money.
+ */
 export interface DeliveryChallanShape {
   id: string;
   number: string;
@@ -1128,7 +1141,49 @@ export interface DeliveryChallanShape {
   created_at: string;
   notes: string;
   delivered_to: string;
-  items: Array<{ order_item: string; product_name: string; quantity: number }>;
+  order_id?: string;
+  order_number?: string;
+  invoice_number?: string | null;
+  invoiced?: boolean;
+  customer_name?: string;
+  customer_company?: string;
+  customer_email?: string;
+  customer_phone?: string;
+  /** Warehouse name. */
+  warehouse?: string | null;
+  /** Sum of item quantities. */
+  units?: number;
+  items: DeliveryChallanItem[];
+}
+
+export type DeliveryChallanListQuery = {
+  order?: string;
+  status?: ChallanStatus;
+  search?: string;
+  invoiced?: "yes" | "no";
+  /** YYYY-MM-DD (posted_at, falling back to created_at). */
+  date_from?: string;
+  date_to?: string;
+  /** Customer record id. */
+  customer?: string;
+  page?: number;
+  page_size?: number;
+};
+
+/** `auto_challan` on the sales-order create response. */
+export interface AutoChallanResult {
+  requested: boolean;
+  created: boolean;
+  id: string | null;
+  number: string | null;
+  units: number;
+  /** Total quantity still not delivered on the order. */
+  pending_units: number;
+}
+
+export interface DeliverHeldInput {
+  delivered_to?: string;
+  notes?: string;
 }
 
 export interface SalesOrderCustomer {
@@ -1192,6 +1247,8 @@ export interface SalesOrderListRow {
   lines_count: number;
   units: number;
   units_delivered: number;
+  /** Posted challans on the order. */
+  challan_count?: number;
   issues_summary: Partial<Record<SalesIssueCode, number>>;
   created_at: string;
 }
@@ -1245,8 +1302,18 @@ export interface SalesOrderCreateInput {
   tax?: number | string;
   payment_method?: string;
   issue_invoice?: boolean;
+  /** Create and post one challan for everything held right after booking
+   *  (server default false; the booking form sends true by default). */
+  create_challan?: boolean;
+  challan_delivered_to?: string;
+  challan_notes?: string;
   items: SalesOrderLineInput[];
 }
+
+/** Create response: the order detail plus the auto-challan outcome. */
+export type SalesOrderCreateResult = SalesOrderShape & {
+  auto_challan?: AutoChallanResult;
+};
 
 export type SalesOrderUpdateInput = Partial<
   Pick<
@@ -2527,6 +2594,7 @@ export const djangoAdmin = {
       fulfilment_status?: FulfilmentStatus;
       issue?: SalesIssueCode;
       search?: string;
+      invoiced?: "yes" | "no";
       ordering?: string;
       page?: number;
       page_size?: number;
@@ -2537,9 +2605,15 @@ export const djangoAdmin = {
     get: (id: string) =>
       request<SalesOrderShape>("/inventory/sales-orders/" + id + "/"),
     create: (payload: SalesOrderCreateInput) =>
-      request<SalesOrderShape>("/inventory/sales-orders/", {
+      request<SalesOrderCreateResult>("/inventory/sales-orders/", {
         method: "POST",
         body: JSON.stringify(payload),
+      }),
+    /** One posted challan for every line's full held qty (400 `nothing_held`). */
+    deliverHeld: (id: string, body: DeliverHeldInput = {}) =>
+      request<SalesOrderShape>("/inventory/sales-orders/" + id + "/deliver-held/", {
+        method: "POST",
+        body: JSON.stringify(body),
       }),
     update: (id: string, payload: SalesOrderUpdateInput) =>
       request<SalesOrderShape>("/inventory/sales-orders/" + id + "/", {
@@ -2623,8 +2697,17 @@ export const djangoAdmin = {
       }),
   },
 
+  /** Challans register (`/admin/challans`). Same endpoint as `deliveryChallans`. */
+  challans: {
+    list: (params?: DeliveryChallanListQuery) =>
+      request<PaginatedResponse<DeliveryChallanShape> | DeliveryChallanShape[]>(
+        "/inventory/delivery-challans/",
+        { query: params },
+      ),
+  },
+
   deliveryChallans: {
-    list: (query?: { order?: string; page?: number; page_size?: number }) =>
+    list: (query?: DeliveryChallanListQuery) =>
       request<PaginatedResponse<DeliveryChallanShape> | DeliveryChallanShape[]>(
         "/inventory/delivery-challans/",
         { query },

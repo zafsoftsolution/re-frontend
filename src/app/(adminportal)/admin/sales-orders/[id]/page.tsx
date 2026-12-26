@@ -64,6 +64,14 @@ import { daysPastDue, fmtDay, salesOrderReceivable } from "@/lib/customers";
 import { productIdentLine } from "@/lib/admin/products";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
+import {
+  challanAnchorId,
+  challanInvoiceLabel,
+  challanPdfPath,
+  challanUnits,
+  heldUnits,
+  postedChallans,
+} from "@/lib/challans";
 
 const CCY = "BDT";
 
@@ -136,6 +144,49 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
     );
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id]);
+
+  // `#challans` / `#challan-{id}` links (challans register, invoice chips):
+  // the section only exists once the order has loaded, so scroll then.
+  const loaded = so !== null;
+  useEffect(() => {
+    if (!loaded || typeof window === "undefined") return;
+    const hash = window.location.hash.slice(1);
+    if (!hash) return;
+    const t = window.setTimeout(() => {
+      document.getElementById(decodeURIComponent(hash))?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 50);
+    return () => window.clearTimeout(t);
+  }, [loaded]);
+
+  async function deliverHeld() {
+    if (!so) return;
+    const n = heldUnits(so.items);
+    const ok = await confirm({
+      title: `Deliver ${n} unit${n === 1 ? "" : "s"} now?`,
+      description:
+        "Posts one delivery challan for everything held for this order. Stock leaves the warehouse now.",
+      confirmLabel: "Post challan",
+      cancelLabel: "Not now",
+    });
+    if (!ok) return;
+    const before = new Set(so.challans.map((c) => c.id));
+    setBusy("deliver-held");
+    try {
+      const out = await djangoAdmin.salesOrders.deliverHeld(so.id, {
+        delivered_to: so.customer.company || so.customer.name || "",
+      });
+      setSo(out);
+      const ch = out.challans.find((c) => !before.has(c.id));
+      toast.success(
+        ch ? `Challan ${ch.number} created` : "Delivery posted",
+        `${challanUnits(ch ?? { items: [] }) || n} unit(s) delivered · stock updated`,
+      );
+    } catch (e) {
+      toast.error("Couldn't post delivery", apiMsg(e));
+    } finally {
+      setBusy(null);
+    }
+  }
 
   async function run(key: string, fn: () => Promise<unknown>, ok?: string) {
     setBusy(key);
@@ -498,10 +549,13 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
         {/* Left */}
         <div className="space-y-6 min-w-0">
           {/* CHALLANS */}
-          {so.challans.length > 0 && (
+          {(so.challans.length > 0 || canDeliver) && (
             <ChallanList
               so={so}
               busy={busy}
+              held={cancelled ? 0 : held}
+              onDeliverHeld={deliverHeld}
+              onManualDeliver={deliverMode ? undefined : startDeliver}
               onCancel={async (chId, number) => {
                 const ok = await confirm({
                   title: `Cancel ${number}?`,
@@ -552,6 +606,17 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
           {/* ACTIONS */}
           <section className="bg-white border border-[var(--jmn-line)] rounded-lg p-5 space-y-2">
             <h2 className="text-[10px] tracking-[0.3em] uppercase text-gold mb-2">Actions</h2>
+            {!so.invoice_number && !cancelled && (
+              <div
+                className="px-3 py-2.5 rounded-md bg-amber-50 ring-1 ring-amber-200 text-amber-900"
+                data-testid="challan-only-notice"
+              >
+                <p className="text-sm font-medium">Challan only — not invoiced yet</p>
+                <p className="text-[11px] text-amber-900/75 mt-0.5">
+                  Goods can be delivered on challans now; issue the invoice when the customer needs it.
+                </p>
+              </div>
+            )}
             {!so.locked && !cancelled && (
               <ActionBtn
                 icon={<FileCheck2 size={14} />}
@@ -582,6 +647,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
                 onSent={() => load()}
               />
             )}
+            <OrderChallanChips so={so} />
             {canDeliver && !deliverMode && (
               <ActionBtn
                 icon={<Truck size={14} />}
@@ -1468,29 +1534,103 @@ function CustomerReferenceEdit({
 
 // ─── Challans ───────────────────────────────────────────────────────────────
 
+/** Posted challan numbers as chips under the invoice buttons. */
+function OrderChallanChips({ so }: { so: SalesOrderShape }) {
+  const posted = postedChallans(so.challans);
+  return (
+    <div className="pt-3 mt-1 border-t border-[var(--jmn-line)]" data-testid="order-challan-chips">
+      <p className="text-[10px] tracking-[0.18em] uppercase text-ink/55 mb-1.5">Challans</p>
+      {posted.length === 0 ? (
+        <p className="text-xs text-ink/45">No challan yet</p>
+      ) : (
+        <div className="flex flex-wrap gap-1.5">
+          {posted.map((c) => (
+            <a
+              key={c.id}
+              href={`#${challanAnchorId(c.id)}`}
+              onClick={(e) => {
+                const el = document.getElementById(challanAnchorId(c.id));
+                if (!el) return;
+                e.preventDefault();
+                el.scrollIntoView({ behavior: "smooth", block: "center" });
+                history.replaceState(null, "", `#${challanAnchorId(c.id)}`);
+              }}
+              className="inline-flex items-center gap-1 h-7 px-2.5 rounded-full bg-emerald-50 ring-1 ring-emerald-200 text-xs text-emerald-800 tabular hover:bg-emerald-100"
+            >
+              <Truck size={11} aria-hidden />
+              {c.number}
+            </a>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function ChallanList({
   so,
   busy,
+  held,
+  onDeliverHeld,
+  onManualDeliver,
   onCancel,
   onSent,
 }: {
   so: SalesOrderShape;
   busy: string | null;
+  /** Units held right now (0 hides "Deliver everything in stock"). */
+  held: number;
+  onDeliverHeld: () => void;
+  /** Opens the per-line deliver mode; undefined while it is already open. */
+  onManualDeliver?: () => void;
   onCancel: (id: string, number: string) => void;
   onSent: () => void;
 }) {
   return (
-    <section className="bg-white border border-[var(--jmn-line)] rounded-lg overflow-hidden">
-      <header className="px-5 py-4 border-b border-[var(--jmn-line)]">
+    <section id="challans" className="scroll-mt-4 bg-white border border-[var(--jmn-line)] rounded-lg overflow-hidden">
+      <header className="px-5 py-4 border-b border-[var(--jmn-line)] flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-[10px] tracking-[0.3em] uppercase text-gold">
           Delivery challans ({so.challans.length})
         </h2>
+        {held > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {onManualDeliver && (
+              <button
+                type="button"
+                onClick={onManualDeliver}
+                className="h-9 px-3 rounded-md text-xs border border-[var(--jmn-line)] text-navy hover:bg-[#FAFAFA]"
+              >
+                Choose quantities…
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onDeliverHeld}
+              disabled={busy === "deliver-held"}
+              className="h-9 px-3 rounded-md text-xs bg-navy text-cream hover:opacity-90 inline-flex items-center gap-1.5 disabled:opacity-50"
+            >
+              {busy === "deliver-held" ? (
+                <Loader2 size={12} className="animate-spin" />
+              ) : (
+                <Truck size={12} aria-hidden />
+              )}
+              Deliver everything in stock ({held} unit{held === 1 ? "" : "s"})
+            </button>
+          </div>
+        )}
       </header>
+      {so.challans.length === 0 && (
+        <p className="px-5 py-4 text-sm text-ink/45">No challan yet.</p>
+      )}
       <ul className="divide-y divide-[var(--jmn-line)]">
         {so.challans.map((c) => {
-          const qty = c.items.reduce((s, i) => s + i.quantity, 0);
+          const qty = challanUnits(c);
           return (
-            <li key={c.id} className="px-5 py-4 flex flex-wrap items-start gap-4">
+            <li
+              key={c.id}
+              id={challanAnchorId(c.id)}
+              className="scroll-mt-4 px-5 py-4 flex flex-wrap items-start gap-4 target:bg-amber-50/60"
+            >
               <div
                 className={cn(
                   "mt-0.5 h-8 w-8 grid place-items-center rounded-full ring-1 shrink-0",
@@ -1515,6 +1655,16 @@ function ChallanList({
                     {c.status}
                   </span>
                   <span className="text-xs text-ink/55 tabular">{fmtDate(c.posted_at ?? c.created_at)}</span>
+                  {/* Challans belong to this order, so its invoice is theirs. */}
+                  {so.invoice_number ? (
+                    <span className="text-xs text-ink/65 tabular">
+                      {challanInvoiceLabel({ invoiced: true, invoice_number: so.invoice_number })}
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center h-5 px-2 rounded-full bg-amber-50 ring-1 ring-amber-200 text-[10px] tracking-[0.14em] uppercase text-amber-800">
+                      Not invoiced
+                    </span>
+                  )}
                 </div>
                 <p className="text-xs text-ink/55 mt-0.5">
                   {qty} unit{qty === 1 ? "" : "s"} · {c.items.map((i) => `${i.product_name} × ${i.quantity}`).join(", ")}
@@ -1536,9 +1686,7 @@ function ChallanList({
                     id={c.id}
                     number={c.number}
                     customerEmail={so.customer.email || undefined}
-                    pdfUrl={(mode) =>
-                      `/inventory/sales-orders/${so.id}/challan-pdf/?challan=${encodeURIComponent(c.id)}&mode=${mode}`
-                    }
+                    pdfUrl={(mode) => challanPdfPath(so.id, c.id, mode)}
                     onSent={onSent}
                   />
                 )}

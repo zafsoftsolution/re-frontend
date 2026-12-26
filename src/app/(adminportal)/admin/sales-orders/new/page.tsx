@@ -38,6 +38,7 @@ import {
   type SupplierShape,
 } from "@/lib/django-admin";
 import { useToast } from "@/context/FeedbackContext";
+import { autoChallanToast } from "@/lib/challans";
 import PageHeader from "@/components/admin/PageHeader";
 import { type SelectOption } from "@/lib/admin/product-form";
 import {
@@ -220,7 +221,16 @@ function freeTextLine(): DraftLine {
 // Page
 // ─────────────────────────────────────────────────────────────────────────────
 
+/**
+ * `?type=challan` = challan-only booking: invoice OFF, challan ON. Keyed on
+ * the mode so switching between the two links starts a fresh form.
+ */
 export default function NewSalesOrderPage() {
+  const challanOnly = useSearchParams().get("type") === "challan";
+  return <NewSalesOrderForm key={challanOnly ? "challan" : "order"} challanOnly={challanOnly} />;
+}
+
+function NewSalesOrderForm({ challanOnly }: { challanOnly: boolean }) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const prefillCustomerId = searchParams.get("customer");
@@ -255,7 +265,8 @@ export default function NewSalesOrderPage() {
   const [docDiscount, setDocDiscount] = useState("0");
   const [docTax, setDocTax] = useState("0");
   const [docShipping, setDocShipping] = useState("0");
-  const [issueInvoice, setIssueInvoice] = useState(true);
+  const [issueInvoice, setIssueInvoice] = useState(!challanOnly);
+  const [createChallan, setCreateChallan] = useState(true);
 
   const [lines, setLines] = useState<DraftLine[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -454,12 +465,18 @@ export default function NewSalesOrderPage() {
         tax: num(docTax),
         shipping: num(docShipping),
         issue_invoice: issueInvoice,
+        create_challan: createChallan,
         items,
       });
       toast.success(
         "Sales order created",
         so.invoice_number ? `${so.order_number} · invoice ${so.invoice_number}` : so.order_number,
       );
+      const challanMsg = autoChallanToast(so.auto_challan);
+      if (challanMsg) {
+        if (challanMsg.tone === "success") toast.success(challanMsg.message);
+        else toast.info(challanMsg.message);
+      }
       // Over-limit is a warning field on the response, not an error (spec §2).
       const raw = so as unknown as Record<string, unknown>;
       const warn = raw.credit_warning ?? raw.warning ?? raw.warnings;
@@ -487,11 +504,15 @@ export default function NewSalesOrderPage() {
     <>
       <PageHeader
         eyebrow="Sales"
-        title="New sales order"
-        description="Search a part, hit ↵ to add it. Stock on hand is held for this customer; the rest goes to sourcing."
+        title={challanOnly ? "New delivery challan" : "New sales order"}
+        description={
+          challanOnly
+            ? "Deliver parts without an invoice. Search a part, hit ↵ to add it; what's in stock goes on the challan now, the rest goes to sourcing. You can issue the invoice later."
+            : "Search a part, hit ↵ to add it. Stock on hand is held for this customer; the rest goes to sourcing."
+        }
         actions={
           <Link
-            href="/admin/sales-orders"
+            href={challanOnly ? "/admin/challans" : "/admin/sales-orders"}
             className="inline-flex items-center gap-2 h-9 px-3 rounded-md text-sm border border-[var(--jmn-line)] hover:bg-[#FAFAFA]"
           >
             <ArrowLeft size={14} />
@@ -832,6 +853,21 @@ export default function NewSalesOrderPage() {
                 </span>
               </span>
             </label>
+            <label className="mt-3 pt-3 border-t border-[var(--jmn-line)] flex items-start gap-3 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={createChallan}
+                onChange={(e) => setCreateChallan(e.target.checked)}
+                className="mt-0.5 h-4 w-4"
+              />
+              <span>
+                <span className="block text-sm font-medium text-navy">Create delivery challan now</span>
+                <span className="block text-[11px] text-ink/55 mt-0.5">
+                  Delivers everything in stock right away. Anything not in stock goes on a later
+                  challan when it arrives.
+                </span>
+              </span>
+            </label>
           </section>
 
           <button
@@ -841,11 +877,12 @@ export default function NewSalesOrderPage() {
             className="w-full h-12 rounded-md font-medium hover:opacity-90 disabled:opacity-40 inline-flex items-center justify-center gap-2 text-base transition-colors bg-navy text-cream"
           >
             {submitting && <Loader2 size={14} className="animate-spin" />}
-            Create sales order
+            {challanOnly ? "Create challan" : "Create sales order"}
           </button>
           <p className="text-[11px] text-ink/55 text-center px-2">
-            {totals.fromStockUnits} unit{totals.fromStockUnits === 1 ? "" : "s"} will be held from
-            stock now; {totals.toSourceUnits} go to the sourcing queue.
+            {totals.fromStockUnits} unit{totals.fromStockUnits === 1 ? "" : "s"} will be{" "}
+            {createChallan ? "delivered on a challan" : "held from stock"} now;{" "}
+            {totals.toSourceUnits} go to the sourcing queue.
           </p>
         </aside>
       </div>
