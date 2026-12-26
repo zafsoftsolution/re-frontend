@@ -1527,7 +1527,8 @@ function ChallanList({
                   </p>
                 )}
               </div>
-              <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto sm:shrink-0">
+              {/* Own row under the details, so the challan number never wraps. */}
+              <div className="flex flex-wrap items-center gap-2 w-full sm:pl-12">
                 {c.status === "posted" && (
                   <DocumentActions
                     variant="inline"
