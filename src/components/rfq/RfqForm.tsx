@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useRef, useState, type DragEvent } from "react";
+import { useId, useRef, useState, type ClipboardEvent, type DragEvent } from "react";
 import { Controller, useForm, useWatch, type Resolver } from "react-hook-form";
 import { Camera, FileSpreadsheet, FileText, ImageIcon, Loader2, Minus, Plus, Trash2, Upload, X } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
@@ -17,8 +17,10 @@ import { buttonClass } from "@/components/ui/button-styles";
 import { cn } from "@/lib/utils";
 import { PhoneInput } from "@/components/ui/PhoneInput";
 import { whatsappHref } from "@/lib/format";
+import { trackLead } from "@/lib/analytics";
 import { describedBy, FormField, FormSection, selectClass, textareaClass } from "./FormField";
 import { RfqProgress } from "./RfqProgress";
+import { parsePastedLines, rfqWhatsappText, type TypedLine } from "./rfq-lines";
 
 /** Phones: 48px fields (thumb + gloves), desktop keeps the 44px rhythm. */
 const big = "max-md:h-12";
@@ -66,7 +68,7 @@ const resolver: Resolver<Values> = async (values) => {
   return { values: {}, errors };
 };
 
-type Line = { id: number; pn: string; desc: string; qty: string; model: string };
+type Line = TypedLine & { id: number };
 const blankLine = (id: number): Line => ({ id, pn: "", desc: "", qty: "1", model: "" });
 
 const fileIcon = (name: string) =>
@@ -135,7 +137,7 @@ export function RfqForm({ whatsapp }: { whatsapp: string }) {
     for (const f of Array.from(list)) {
       if (!next.some((x) => x.name === f.name && x.size === f.size)) next.push(f);
     }
-    setFiles(next.slice(0, RFQ_MAX_FILES + 2));
+    setFiles(next); // keep every file listed: the buyer chooses which to drop
     setFileErrors(checkFiles(next));
   }
 
@@ -153,11 +155,7 @@ export function RfqForm({ whatsapp }: { whatsapp: string }) {
 
   const filledLines = lines.filter((l) => l.pn.trim() || l.desc.trim());
   const totalLines = quote.items.length + filledLines.length;
-  const waText = [
-    t("waHeader"),
-    ...quote.items.map((i, n) => `${n + 1}. ${i.partNumber ? `[${i.partNumber}] ` : ""}${i.name} × ${i.qty}${i.note ? ` — ${i.note}` : ""}`),
-  ].join("\n");
-  const wa = whatsappHref(whatsapp, waText);
+  const wa = whatsappHref(whatsapp, rfqWhatsappText(t("waHeader"), quote.items, filledLines));
 
   async function onValid(values: Values) {
     setSubmitError("");
@@ -196,11 +194,13 @@ export function RfqForm({ whatsapp }: { whatsapp: string }) {
       const res = await fetch("/api/rfq", { method: "POST", body: fd, headers: { Accept: "application/json" } });
       const body = (await res.json().catch(() => ({}))) as { ok?: boolean; reference?: string; code?: string; fields?: Record<string, string>; lines?: number[] };
       if (res.ok && body.ok && body.reference) {
+        trackLead("quote", { reference: body.reference, itemCount: items.length });
         quote.clear();
         router.push(`/rfq/sent?ref=${encodeURIComponent(body.reference)}`);
         return;
       }
-      const code = body.code ?? "failed";
+      // A proxy in front of us may refuse a big upload itself, without a JSON body.
+      const code = body.code ?? (res.status === 413 ? "too_large" : "failed");
       if (body.fields && typeof body.fields.phone === "string") setError("phone", { message: body.fields.phone });
       if (body.fields && typeof body.fields.email === "string") setError("email", { message: body.fields.email });
       if (code === "invalid_lines" || code === "too_large") {
@@ -216,6 +216,19 @@ export function RfqForm({ whatsapp }: { whatsapp: string }) {
   }
 
   const onInvalid = () => setSubmitError(t("errors.fixFields"));
+
+  /** A pasted list fills one row per part; rows already typed are kept. */
+  function onPasteList(e: ClipboardEvent, id: number) {
+    const pasted = parsePastedLines(e.clipboardData.getData("text/plain"));
+    if (!pasted.length) return;
+    e.preventDefault();
+    const added = pasted.map((p) => ({ ...p, id: nextId.current++ }));
+    const isBlank = (l: Line) => !l.pn.trim() && !l.desc.trim() && !l.model.trim();
+    setLines((ls) => {
+      const at = ls.findIndex((l) => l.id === id) + 1;
+      return [...ls.slice(0, at).filter((l) => !isBlank(l)), ...added, ...ls.slice(at).filter((l) => !isBlank(l))];
+    });
+  }
 
   const updateLine = (id: number, patch: Partial<Line>) => setLines((ls) => ls.map((l) => (l.id === id ? { ...l, ...patch } : l)));
 
@@ -333,7 +346,7 @@ export function RfqForm({ whatsapp }: { whatsapp: string }) {
                 <li key={l.id} className="grid grid-cols-2 gap-2 border border-re-steel-200 p-3 md:grid-cols-[minmax(0,11rem)_minmax(0,1fr)_5rem_minmax(0,10rem)_2.75rem] md:border-0 md:p-0">
                   <label className="col-span-2 md:col-span-1">
                     <span className="re-label mb-1 block md:sr-only">{t("col.partNumber")}</span>
-                    <input name="line_pn" value={l.pn} onChange={(e) => updateLine(l.id, { pn: e.target.value })} maxLength={120} autoCapitalize="characters" spellCheck={false} placeholder="B1109-552-H00" className={cn(inputClass, big, "re-mono placeholder:font-re-mono placeholder:text-re-steel-400")} aria-label={`${t("col.partNumber")} ${n + 1}`} />
+                    <input name="line_pn" value={l.pn} onChange={(e) => updateLine(l.id, { pn: e.target.value })} onPaste={(e) => onPasteList(e, l.id)} maxLength={120} autoCapitalize="characters" spellCheck={false} placeholder="B1109-552-H00" className={cn(inputClass, big, "re-mono placeholder:font-re-mono placeholder:text-re-steel-400")} aria-label={`${t("col.partNumber")} ${n + 1}`} />
                   </label>
                   <label className="col-span-2 md:col-span-1">
                     <span className="re-label mb-1 block md:sr-only">{t("col.description")}</span>
@@ -462,18 +475,21 @@ export function RfqForm({ whatsapp }: { whatsapp: string }) {
 <Controller
             control={control}
             name="phone"
+            // PhoneInput takes no ref: hand the form its number box, so a wrong number gets focus.
             render={({ field }) => (
-              <PhoneInput
-                id={`${uid}-phone`}
-                name={field.name}
-                value={field.value}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                required
-                invalid={Boolean(errors.phone)}
-                aria-describedby={describedBy(`${uid}-phone`, err("phone"), true)}
-                inputClassName={cn(inputClass, big, "re-mono max-md:text-[1.0625rem]")}
-              />
+              <div ref={(el) => field.ref(el && { focus: () => el.querySelector("input")?.focus() })}>
+                <PhoneInput
+                  id={`${uid}-phone`}
+                  name={field.name}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  required
+                  invalid={Boolean(errors.phone)}
+                  aria-describedby={describedBy(`${uid}-phone`, err("phone"), true)}
+                  inputClassName={cn(inputClass, big, "re-mono max-md:text-[1.0625rem]")}
+                />
+              </div>
             )}
           />
             </FormField>

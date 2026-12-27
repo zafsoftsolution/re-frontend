@@ -47,9 +47,10 @@ export function Hero({
             <span aria-hidden className="inline-block h-2.5 w-2.5 bg-re-red" />
             {copy?.eyebrow || t("home.eyebrow")}
           </p>
-          <h1 className="mt-3 max-w-[18ch] text-[2rem] leading-[0.98] xs:text-[2.25rem] font-extrabold tracking-[-0.015em] text-re-ink [font-stretch:72%] sm:text-[3.25rem] lg:text-[4rem] bn:text-[2rem] bn:leading-[1.3] bn:font-bold bn:tracking-normal bn:[font-stretch:100%] bn:sm:text-[2.75rem] bn:lg:text-[3.25rem]">
+          <h1 className="mt-3 max-w-[20ch] text-[2rem] leading-[0.98] xs:text-[2.25rem] font-extrabold tracking-[-0.015em] text-re-ink [font-stretch:72%] sm:text-[3.25rem] lg:text-[3.5rem] bn:text-[2rem] bn:leading-[1.3] bn:font-bold bn:tracking-normal bn:[font-stretch:100%] bn:sm:text-[2.75rem] bn:lg:text-[3rem]">
             {copy?.title || t("home.title")}
           </h1>
+          <p className="mt-3 text-[1rem] font-semibold xs:text-[1.0625rem] text-re-steel-600 sm:text-[1.25rem]">{t("home.tagline")}</p>
 
           <div data-hero-search className="mt-5 max-w-2xl md:mt-8">
             <SearchInput

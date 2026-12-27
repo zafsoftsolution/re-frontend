@@ -64,7 +64,9 @@ const toNav = (c: CategorySummary): NavCategory => ({
  * featured first, then by model count, capped so the panel stays one screen.
  */
 export function navData(categories: CategorySummary[], machineBrands: MachineBrandSummary[]): NavData {
-  const { parts, devices } = splitPartsAndDevices(categories);
+  // Stocked types first; the order within each half stays the admin's.
+  const stocked = [...categories].sort((a, b) => Number(b.productCount > 0) - Number(a.productCount > 0));
+  const { parts, devices } = splitPartsAndDevices(stocked);
   const brands = [...machineBrands]
     .sort((a, b) => Number(b.isFeatured) - Number(a.isFeatured) || b.modelCount - a.modelCount || a.name.localeCompare(b.name))
     .slice(0, 16)

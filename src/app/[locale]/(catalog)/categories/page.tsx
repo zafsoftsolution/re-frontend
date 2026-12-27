@@ -22,7 +22,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/categori
   return catalogMetadata({
     locale,
     href: "/categories",
-    title: t("catalog.categories.title"),
+    title: t("catalog.categories.metaTitle"),
     description: t("catalog.categories.metaDescription", { categories: joinList(top.map((c) => c.name), locale, 6) }),
     siteName: boot.settings.siteName || t("meta.siteName"),
   });

@@ -14,7 +14,7 @@ test.describe("desktop mega-menu", () => {
     await page.goto("/");
     const nav = mainNav(page);
     await expect(nav).toContainText("Parts");
-    await expect(nav).toContainText("Parts by machine");
+    await expect(nav).toContainText("Find by model no.");
     await expect(nav.getByRole("link", { name: "Request a quote" })).toBeVisible();
     expect(await nav.getByText(/^Machines$/).count()).toBe(0);
   });
@@ -68,7 +68,7 @@ test.describe("mobile", () => {
     await expect(devices).toHaveAttribute("href", "/categories#devices");
     await page.getByRole("button", { name: /open menu/i }).click();
     const dialog = page.getByRole("dialog");
-    await expect(dialog.getByRole("link", { name: "Find by model no." })).toBeVisible();
+    await expect(dialog.getByRole("link", { name: /find parts by model number/i })).toBeVisible();
     const acc = dialog.getByRole("button", { name: /^Parts/ });
     if (await acc.count()) {
       await acc.click();

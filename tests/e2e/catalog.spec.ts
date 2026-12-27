@@ -46,7 +46,12 @@ async function discover(page: Page): Promise<Paths> {
     }
     if (modelCategory) break;
   }
-  const part = model ? await firstHref(page, model, /^\/parts\/[^/]+$/) : null;
+  let part = model ? await firstHref(page, model, /^\/parts\/[^/]+$/) : null;
+  if (!part) {
+    // The first model may have no parts yet; any part in the sitemap will do.
+    const xml = await (await page.request.get("/sitemap/parts-0.xml")).text();
+    part = xml.match(/<loc>https?:\/\/[^/<]+(\/parts\/[^<]+)<\/loc>/)?.[1] ?? null;
+  }
   const category = await firstHref(page, "/categories", /^\/categories\/[^/]+$/);
   const partsBrand = await firstHref(page, "/brands", /^\/brands\/[^/]+$/);
   cached = { brand, model, modelCategory, part, category, partsBrand };
@@ -98,8 +103,9 @@ test.describe("catalogue", () => {
     }
   });
 
-  test("model page lists parts grouped by category with an ItemList", async ({ page }) => {
-    const { model } = await discover(page);
+  test("model page lists parts grouped by category with an ItemList", async ({ page, request }) => {
+    // Only models with parts are in the sitemap; the first linked model may be empty.
+    const model = (await (await request.get("/sitemap/machine-models.xml")).text()).match(/<loc>https?:\/\/[^/<]+(\/machines\/[^<]+)<\/loc>/)?.[1];
     test.skip(!model, "no machine model");
     await page.goto(model!);
     await expect(page.locator("main h1 .re-mono").first()).toBeVisible();

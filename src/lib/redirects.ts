@@ -135,6 +135,15 @@ export function legacyRedirect(pathname: string, locales: readonly string[]): Re
   }
 }
 
+/** Hosts that serve this app but must not be indexed as a second site. */
+const ALIAS_HOSTS: Record<string, string> = { "www.rakibenterprise-bd.com": "https://rakibenterprise-bd.com" };
+
+/** Same path on the preferred host, or null when already there. */
+export function canonicalHostRedirect(host: string | null, pathname: string, search = ""): string | null {
+  const origin = ALIAS_HOSTS[(host ?? "").toLowerCase().replace(/:\d+$/, "")];
+  return origin ? `${origin}${pathname}${search}` : null;
+}
+
 /**
  * Absolute redirect URL: relative targets resolve against the request, and
  * the request's query string is kept (target's own params win).

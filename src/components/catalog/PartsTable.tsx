@@ -96,7 +96,7 @@ export async function PartsTable({
       header: t("ui.partNumber"),
       width: "w-44",
       cell: (p) =>
-        p.partNumber ? <PartNumber value={p.partNumber} size="sm" className="whitespace-nowrap" /> : <span className="re-mono text-re-steel-400">—</span>,
+        p.partNumber ? <PartNumber value={p.partNumber} size="sm" className={p.partNumber.length > 14 ? "max-w-36" : "whitespace-nowrap"} /> : <span className="re-mono text-re-steel-400">—</span>,
     },
     { key: "name", header: t("catalog.listing.colName"), cell: (p) => name(p) },
     ...(showFits

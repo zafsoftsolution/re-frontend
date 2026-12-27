@@ -175,7 +175,8 @@ export function pickCategories(categories: CategorySummary[], ids: string[] = []
     if (picked.length) return picked;
   }
   const featured = categories.filter((c) => c.isFeatured);
-  return featured.length >= 4 ? featured : categories;
+  // Stocked types first: an empty type is a dead end for buyers and crawlers.
+  return [...(featured.length >= 4 ? featured : categories)].sort((a, b) => b.productCount - a.productCount);
 }
 
 type Tr = (key: string, values?: Record<string, string | number>) => string;
@@ -317,6 +318,32 @@ export function FeaturedParts({
         action={<AllLink href={copy?.cta?.href || "/categories"}>{copy?.cta?.label || t("featuredAll")}</AllLink>}
       />
       <PartsTable parts={parts} caption={t("featuredCaption")} showFits={false} className="mt-5 md:mt-6" mobile="carousel" />
+    </section>
+  );
+}
+
+/** What we sell, who buys it and how — with the links that matter. */
+export function SupplyFacts({ index }: { index: string }) {
+  const t = useTranslations("home.supply");
+  const cells = [
+    { key: "parts", href: "/categories" },
+    { key: "buyers", href: "/delivery" },
+    { key: "buy", href: "/rfq" },
+  ] as const;
+  return (
+    <section aria-labelledby="home-supply" className="re-shell mt-16">
+      <SectionHeader id="home-supply" index={index} title={t("heading")} subtitle={t("sub")} />
+      <div className="mt-6 grid gap-px border border-re-steel-200 bg-re-steel-200 md:grid-cols-3">
+        {cells.map((c) => (
+          <div key={c.key} className="flex flex-col bg-re-paper p-4 sm:p-6">
+            <h3 className="text-[1.125rem] text-re-ink">{t(`${c.key}Title`)}</h3>
+            <p className="mt-2 flex-1 text-[0.9375rem] text-re-steel-600">{t(`${c.key}Body`)}</p>
+            <div className="mt-2">
+              <AllLink href={c.href}>{t(`${c.key}Link`)}</AllLink>
+            </div>
+          </div>
+        ))}
+      </div>
     </section>
   );
 }

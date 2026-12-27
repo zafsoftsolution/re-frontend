@@ -15,14 +15,16 @@
  *   /sitemap/parts-<n>.xml       → /parts/<slug>, PARTS_PER_SITEMAP parts each
  *
  * Every page is listed once per locale (en at /…, bn at /bn/…), each with
- * the full en/bn/x-default hreflang set — the same set the page's
+ * the full en-BD/bn-BD/x-default hreflang set — the same set the page's
  * <link rel="alternate"> tags carry (src/lib/seo/metadata.ts).
  * Search, RFQ-sent, cart, checkout, account, admin and filtered/paged
- * listing URLs are never listed (they are noindex).
+ * listing URLs are never listed (they are noindex), nor are catalogue pages
+ * without parts (lib/seo/indexable.ts).
  */
 import type { MetadataRoute } from "next";
 import type { SitemapFeed } from "@/lib/api/types";
 import { MIN_MODEL_CATEGORY_PARTS } from "@/lib/api/catalog-index";
+import { indexable } from "@/lib/seo/indexable";
 import { GUIDE_SLUGS, POLICY_SLUGS } from "@/content/slugs";
 
 type Raw = Record<string, unknown>;
@@ -126,10 +128,13 @@ export function xmlEscape(v: string): string {
 /** A slug as one path segment (never a separator); `absolute` percent-encodes it. */
 const seg = (v: string) => v.replace(/[/?#]/g, "");
 
-/** hreflang map for a locale-less href: en, bn, x-default → en. */
+/** Same hreflang values as the pages' <link rel="alternate"> (lib/seo/metadata.ts). */
+const HREFLANG: Record<string, string> = { en: "en-BD", bn: "bn-BD" };
+
+/** hreflang map for a locale-less href: en-BD, bn-BD, x-default → en. */
 export function languagesFor(siteUrl: string, href: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const l of LOCALES) out[l] = xmlEscape(absolute(siteUrl, localizedPath(href, l)));
+  for (const l of LOCALES) out[HREFLANG[l]] = xmlEscape(absolute(siteUrl, localizedPath(href, l)));
   out["x-default"] = xmlEscape(absolute(siteUrl, localizedPath(href, DEFAULT_LOCALE)));
   return out;
 }
@@ -150,6 +155,15 @@ export function entriesForHref(
     alternates: { languages },
     ...(images.length ? { images } : {}),
   }));
+}
+
+/** Supplier page: English + Simplified Chinese (no Bangla version). */
+export const SUPPLIER_PATHS = { en: "/supplier-partnership", "zh-Hans": "/zh-cn/supplier-partnership" } as const;
+
+function supplierEntries(siteUrl: string): Entry[] {
+  const en = absolute(siteUrl, SUPPLIER_PATHS.en);
+  const languages = { en, "zh-Hans": absolute(siteUrl, SUPPLIER_PATHS["zh-Hans"]), "x-default": en };
+  return Object.values(SUPPLIER_PATHS).map((path) => ({ url: absolute(siteUrl, path), alternates: { languages } }));
 }
 
 /** Decode once so already-encoded URLs (%20) aren't double-encoded by encodeURI. */
@@ -213,20 +227,23 @@ export function sitemapEntries(
         "/brands": latest(feed.brands.map((b) => b.updatedAt)),
         "/guides": latest(ctx.guides.map((g) => g.updated)),
       };
-      return STATIC_PAGES.flatMap((href) =>
-        at(href, { lastModified: modified[href] ?? null, priority: href === "/" ? 1 : undefined }),
-      );
+      return [
+        ...STATIC_PAGES.flatMap((href) =>
+          at(href, { lastModified: modified[href] ?? null, priority: href === "/" ? 1 : undefined }),
+        ),
+        ...supplierEntries(siteUrl),
+      ];
     }
     case "guides":
       return ctx.guides
         .filter((g) => (GUIDE_SLUGS as readonly string[]).includes(g.slug))
         .flatMap((g) => at(`/guides/${g.slug}`, { lastModified: g.updated }));
     case "machine-brands":
-      return feed.machineBrands.flatMap((b) => at(`/machines/${seg(b.slug)}`, { lastModified: b.updatedAt }));
+      return feed.machineBrands.filter((b) => indexable.machineBrand(b.modelCount)).flatMap((b) => at(`/machines/${seg(b.slug)}`, { lastModified: b.updatedAt }));
     case "machine-models": {
       const brands = new Set(feed.machineBrands.map((b) => b.slug));
       return feed.machineModels
-        .filter((m) => brands.has(m.brandSlug))
+        .filter((m) => brands.has(m.brandSlug) && indexable.machineModel(m.partsCount))
         .flatMap((m) => at(`/machines/${seg(m.brandSlug)}/${seg(m.slug)}`, { lastModified: m.updatedAt }));
     }
     case "model-categories": {
@@ -239,10 +256,14 @@ export function sitemapEntries(
           }),
         );
     }
-    case "categories":
-      return feed.categories.flatMap((c) => at(`/categories/${seg(c.slug)}`, { lastModified: c.updatedAt }));
+    case "categories": {
+      // A parent lists its children's parts too.
+      const total = new Map(feed.categories.map((c) => [c.slug, c.productCount]));
+      for (const c of feed.categories) if (c.parentSlug) total.set(c.parentSlug, (total.get(c.parentSlug) ?? 0) + c.productCount);
+      return feed.categories.filter((c) => indexable.category(total.get(c.slug) ?? 0)).flatMap((c) => at(`/categories/${seg(c.slug)}`, { lastModified: c.updatedAt }));
+    }
     case "brands":
-      return feed.brands.flatMap((b) => at(`/brands/${seg(b.slug)}`, { lastModified: b.updatedAt }));
+      return feed.brands.filter((b) => indexable.partsBrand(b.slug, b.productCount)).flatMap((b) => at(`/brands/${seg(b.slug)}`, { lastModified: b.updatedAt }));
     default:
       return null;
   }

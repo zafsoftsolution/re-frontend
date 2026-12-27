@@ -6,7 +6,7 @@ import type { PartSummary } from "@/lib/api/types";
 
 async function list(locale: string, query: Record<string, string | number>): Promise<PartSummary[] | null> {
   try {
-    return mapList(unwrapList(await apiFetch<never>("/site/products/", { locale, query })), mapPart);
+    return mapList(unwrapList(await apiFetch<never>("/site/products/", { locale, query })), (d) => mapPart(d, locale));
   } catch {
     return null;
   }

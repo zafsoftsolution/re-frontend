@@ -4,6 +4,7 @@ import { FileQuestion } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { Link } from "@/i18n/navigation";
 import { addToQuote } from "@/lib/stores/quote-list";
+import { track } from "@/lib/analytics";
 import { buttonClass } from "@/components/ui/button-styles";
 
 /**
@@ -16,7 +17,10 @@ export function QuotePartNumberLink({ partNumber, label }: { partNumber: string;
   return (
     <Link
       href="/rfq"
-      onClick={() => addToQuote({ productSlug: "", partNumber: partNumber.slice(0, 120), name: t("searchedFor", { query: partNumber.slice(0, 120) }) })}
+      onClick={() => {
+        addToQuote({ productSlug: "", partNumber: partNumber.slice(0, 120), name: t("searchedFor", { query: partNumber.slice(0, 120) }) });
+        track("add_to_quote", { item_count: 1 }); // typed text, so the number itself is not reported
+      }}
       className={buttonClass({ variant: "secondary" })}
     >
       <FileQuestion aria-hidden strokeWidth={1.75} />

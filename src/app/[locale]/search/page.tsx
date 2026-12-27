@@ -5,6 +5,7 @@ import { getPathname } from "@/i18n/navigation";
 import { SearchInput } from "@/components/ui/Input";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
+import { looksLikeContact } from "@/lib/analytics";
 import { SearchResultsView } from "@/components/search/SearchResults";
 
 type Props = PageProps<"/[locale]/search">;
@@ -20,8 +21,9 @@ export async function generateMetadata({ params, searchParams }: Props): Promise
   const locale = await resolveLocale(params);
   const [t, sp] = await Promise.all([getTranslations({ locale, namespace: "search" }), searchParams]);
   const q = (Array.isArray(sp.q) ? sp.q[0] : sp.q)?.trim().slice(0, 80);
+  // A phone number or email typed into search stays out of the title: analytics tools send titles.
   // Search URLs are never indexed (brief → SEO).
-  return { title: q ? t("titleFor", { query: q }) : t("title"), robots: { index: false, follow: true } };
+  return { title: q && !looksLikeContact(q) ? t("titleFor", { query: q }) : t("title"), robots: { index: false, follow: true } };
 }
 
 export default async function SearchPage({ params, searchParams }: Props) {

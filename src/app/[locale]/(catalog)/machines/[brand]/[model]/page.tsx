@@ -6,7 +6,9 @@ import { Link } from "@/i18n/navigation";
 import { getAllParts, getBootstrap } from "@/lib/api/site";
 import { MIN_MODEL_CATEGORY_PARTS } from "@/lib/api/catalog-index";
 import { groupByCategory, loadModel } from "@/lib/catalog/model";
+import { partHeading } from "@/lib/catalog/display";
 import { breadcrumbJsonLd, joinList, machineTypeLabel, machineTypeLabels, placeholder, PRERENDER, topParams, prerenderIndex } from "@/lib/catalog/page";
+import { indexable } from "@/lib/seo/indexable";
 import { catalogMetadata, localeUrl } from "@/lib/seo/metadata";
 import { itemList } from "@/lib/seo/jsonld";
 import { SheetHeader } from "@/components/catalog/SheetHeader";
@@ -47,12 +49,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return catalogMetadata({
     locale,
     href: `/machines/${model.brandSlug}/${model.slug}`,
-    title: t("catalog.model.title", { brand: model.brandName, model: model.name }),
+    title: t("catalog.model.metaTitle", { brand: model.brandName, model: model.name }),
     seoTitle: model.seoTitle,
     description:
       model.seoDescription ||
       t("catalog.model.metaDescription", { brand: model.brandName, model: model.name, categories: cats ? `: ${cats}` : "" }),
     image: model.image || model.brand.logo,
+    noindex: !indexable.machineModel(model.categories.reduce((n, c) => n + c.count, 0)),
     siteName: boot.settings.siteName || t("meta.siteName"),
   });
 }
@@ -105,7 +108,7 @@ export default async function MachineModelPage({ params }: Props) {
         data={[
           breadcrumbJsonLd(crumbs, locale, base),
           itemList(
-            parts.map((p) => ({ name: p.partNumber ? `${p.partNumber} — ${p.name}` : p.name, url: localeUrl(`/parts/${p.slug}`, locale) })),
+            parts.map((p) => ({ name: partHeading(p), url: localeUrl(`/parts/${p.slug}`, locale) })),
             t("catalog.model.title", { brand: model.brandName, model: model.name }),
           ),
         ]}
@@ -118,7 +121,7 @@ export default async function MachineModelPage({ params }: Props) {
           <>
             <span translate="no" className="re-mono block text-[2.75rem] leading-none font-semibold tracking-[-0.02em] sm:text-[4rem] lg:text-[5rem]">
               {model.name}
-            </span>
+            </span>{" "}
             <span className="mt-3 block text-[1.25rem] font-bold text-re-steel-600 [font-stretch:85%] sm:text-[1.5rem] bn:text-[1.25rem]">
               {t("catalog.model.title", { brand: model.brandName, model: model.name })}
             </span>

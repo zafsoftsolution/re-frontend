@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Banknote, FileText, Truck } from "lucide-react";
+import { Banknote, FileText, ListOrdered, Store, Truck } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { resolveLocale } from "@/i18n/params";
 import { Link } from "@/i18n/navigation";
@@ -9,6 +9,8 @@ import { Inline } from "@/components/content/RichText";
 import { WhatsAppLink } from "@/components/catalog/WhatsAppLink";
 import { buttonClass } from "@/components/ui/button-styles";
 import { ContactLine } from "@/components/content/BusinessFacts";
+import { BUSINESS, businessLocale, mapsSearchUrl } from "@/config/business";
+import { DELIVERY_AREAS } from "@/lib/forms/areas";
 
 type Props = PageProps<"/[locale]/delivery">;
 
@@ -17,11 +19,12 @@ type Row = { area: string; how: string; timing: string };
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = await resolveLocale(params);
   const t = await getTranslations({ locale, namespace: "delivery" });
-  return contentMetadata(locale, "/delivery", t("title"), t("metaDescription"));
+  return contentMetadata(locale, "/delivery", t("metaTitle"), t("metaDescription"));
 }
 
 /**
- * Delivery areas, payment and VAT invoice info. Area/timing copy is draft
+ * Delivery areas, how a quotation turns into a delivery, walk-in pickup,
+ * payment and VAT invoice info. Area/timing copy is draft
  * text in messages (`delivery.*`) for the client to edit — timings are
  * phrased as "ask us", never promised. Contact numbers, hours and our BIN
  * are the verified facts (settings / config/business).
@@ -33,7 +36,11 @@ export default async function DeliveryPage({ params }: Props) {
   const rows = t.raw("delivery.areas.rows") as Row[];
   const payment = t.raw("delivery.payment.items") as string[];
   const vat = t.raw("delivery.vat.items") as string[];
+  const steps = t.raw("delivery.how.steps") as string[];
+  const formAreas = DELIVERY_AREAS.map((a) => t(`rfq.areas.${a.key}`)).join(", ");
   const wa = boot.settings.whatsappNumber || boot.settings.contactPhone;
+  const l = businessLocale(locale);
+  const shopAddress = boot.settings.businessAddress.trim() || BUSINESS.salesCentre.address[l];
 
   return (
     <ContentPage
@@ -88,6 +95,7 @@ export default async function DeliveryPage({ params }: Props) {
           </table>
         </div>
         <p className="mt-3 text-[0.8125rem] text-re-steel-600">{t("delivery.areas.note")}</p>
+        <p className="mt-1.5 text-[0.8125rem] text-re-steel-600">{t("delivery.areas.formAreas", { areas: formAreas })}</p>
         <div className="mt-5 grid gap-3 sm:flex sm:flex-wrap max-sm:[&>*]:h-auto max-sm:[&>*]:min-h-11 max-sm:[&>*]:py-2 max-sm:[&>*]:text-center max-sm:[&>*]:whitespace-normal">
           <WhatsAppLink number={wa} text={t("delivery.waText")}>
             {t("delivery.askWhatsapp")}
@@ -99,6 +107,44 @@ export default async function DeliveryPage({ params }: Props) {
       </section>
 
       <div className="mt-10 grid gap-10 md:mt-14 md:grid-cols-2">
+        <section aria-labelledby="how" className="relative border-t border-re-ink pt-5">
+          <span aria-hidden className="absolute -top-px left-0 h-[3px] w-12 bg-re-red" />
+          <h2 id="how" className="flex items-center gap-2 text-[1.25rem] font-bold">
+            <ListOrdered aria-hidden className="size-5" strokeWidth={1.5} />
+            {t("delivery.how.title")}
+          </h2>
+          <Prose className="[&_ol]:mt-3 text-[1rem]">
+            <ol>
+              {steps.map((s, i) => (
+                <li key={i}>
+                  <Inline text={s} />
+                </li>
+              ))}
+            </ol>
+            <p>
+              <Link href="/guides/how-to-request-a-bulk-quotation-for-sewing-machine-parts">{t("delivery.how.guideLink")}</Link>
+            </p>
+          </Prose>
+        </section>
+        <section aria-labelledby="pickup" className="relative border-t border-re-ink pt-5">
+          <span aria-hidden className="absolute -top-px left-0 h-[3px] w-12 bg-re-red" />
+          <h2 id="pickup" className="flex items-center gap-2 text-[1.25rem] font-bold">
+            <Store aria-hidden className="size-5" strokeWidth={1.5} />
+            {t("delivery.pickup.title")}
+          </h2>
+          <p className="mt-3">{t("delivery.pickup.body")}</p>
+          <p className="re-label mt-4">{BUSINESS.salesCentre.name[l]}</p>
+          <address className="mt-1 not-italic">{shopAddress}</address>
+          <a
+            href={mapsSearchUrl(shopAddress)}
+            target="_blank"
+            rel="noopener"
+            className="mt-1 inline-flex min-h-11 items-center text-[0.875rem] font-semibold text-re-blue hover:underline md:min-h-9"
+          >
+            {t("business.openMap")}
+          </a>
+          <ContactLine settings={boot.settings} className="mt-2" />
+        </section>
         <section aria-labelledby="payment" className="relative border-t border-re-ink pt-5">
           <span aria-hidden className="absolute -top-px left-0 h-[3px] w-12 bg-re-red" />
           <h2 id="payment" className="flex items-center gap-2 text-[1.25rem] font-bold">

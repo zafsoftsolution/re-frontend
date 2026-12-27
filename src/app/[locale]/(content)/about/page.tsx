@@ -58,12 +58,12 @@ export default async function AboutPage({ params }: PageProps<"/[locale]/about">
 
   const listHead = "re-label border-b border-re-ink pb-2";
   const row =
-    "group flex min-h-12 items-center justify-between gap-3 border-b border-re-steel-200 py-2 transition-colors duration-150 hover:bg-re-steel-50";
+    "group flex min-h-12 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-re-steel-200 py-2 transition-colors duration-150 hover:bg-re-steel-50";
 
   return (
     <>
       <SheetHeader
-        crumbs={[{ label: t("nav.home"), href: "/" }, { label: t("about.metaTitle") }]}
+        crumbs={[{ label: t("nav.home"), href: "/" }, { label: t("footer.about_link") }]}
         eyebrow={t("about.eyebrow")}
         title={t("about.title")}
         lead={t("about.lead")}
@@ -126,7 +126,7 @@ export default async function AboutPage({ params }: PageProps<"/[locale]/about">
       {/* What we stock */}
       <section aria-labelledby="about-stock" className="re-shell mt-16">
         <SectionHeader id="about-stock" index="01" title={t("about.stockHeading")} subtitle={t("about.stockSub")} />
-        <div className="mt-6 grid gap-10 md:grid-cols-3 md:gap-8">
+        <div className="mt-6 grid gap-10 *:min-w-0 md:grid-cols-3 md:gap-8">
           <div>
             <h3 className={listHead}>{t("about.machinesLabel")}</h3>
             <ul>

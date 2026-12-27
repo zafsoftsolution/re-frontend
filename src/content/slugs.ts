@@ -10,6 +10,9 @@ export const GUIDE_SLUGS = [
   "how-to-read-a-sewing-machine-part-number",
   "genuine-vs-compatible-parts",
   "industrial-needle-systems-and-sizes",
+  "how-to-identify-a-timing-belt",
+  "how-to-request-a-bulk-quotation-for-sewing-machine-parts",
+  "garment-factory-spare-parts-purchasing-checklist",
 ] as const;
 export type GuideSlug = (typeof GUIDE_SLUGS)[number];
 
@@ -24,6 +27,7 @@ export const SUBPATHS: Record<string, readonly string[]> = {
   cart: [],
   search: [],
   delivery: [],
+  "supplier-partnership": ["thanks"],
   policies: POLICY_SLUGS,
   guides: GUIDE_SLUGS,
 };

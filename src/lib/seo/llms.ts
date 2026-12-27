@@ -49,6 +49,11 @@ export function llmsTxt({ siteUrl, boot, guides }: LlmsInput): string {
   out.push(link("Delivery and payment", u("/delivery"), "delivery areas, payment options and VAT invoices"));
   out.push("");
 
+  out.push("## For manufacturers and exporters", "");
+  out.push(link("Supplier partnership", u("/supplier-partnership"), "makers and exporters of industrial sewing-machine parts can send a catalogue and quotation"));
+  out.push(link("供应商合作", u("/zh-cn/supplier-partnership"), "the same page in Simplified Chinese"));
+  out.push("");
+
   if (guides.length) {
     out.push("## Guides", "");
     for (const g of guides) out.push(link(g.title, u(`/guides/${g.slug}`), oneLine(g.description)));
@@ -73,7 +78,7 @@ export function llmsTxt({ siteUrl, boot, guides }: LlmsInput): string {
   out.push(...contact, link("Contact page", u("/contact")), link("About", u("/about")), "");
 
   out.push("## Languages", "");
-  out.push(`- English: ${u("/")}`, `- Bangla (বাংলা): ${u("/bn")} — every page has a Bangla version under /bn/…`, "");
+  out.push(`- English: ${u("/")}`, `- Bangla (বাংলা): ${u("/bn")} — every page for buyers has a Bangla version under /bn/…`, "");
 
   out.push("## Optional", "");
   out.push(link("Policies", u("/policies"), "shipping, returns, payment, privacy, terms"));

@@ -9,6 +9,7 @@ import { BUSINESS } from "@/config/business";
 import { useHoursShort } from "@/components/content/BusinessFacts";
 import { PRIMARY_NAV } from "./nav";
 import { MobileFooter } from "./mobile/MobileFooter";
+import { SupplierFooterLink } from "@/components/supplier/SupplierFooterLink";
 
 const POLICIES = ["shipping", "returns", "payment", "privacy", "terms"] as const;
 
@@ -111,6 +112,9 @@ export function Footer({ settings, year, showDevices }: { settings: SiteSettings
               <Link href="/rfq" className="inline-block py-1 font-semibold text-white hover:underline">
                 {t("nav.rfqLong")}
               </Link>
+            </li>
+            <li>
+              <SupplierFooterLink className="inline-block py-1 hover:text-white" />
             </li>
           </ul>
         </nav>

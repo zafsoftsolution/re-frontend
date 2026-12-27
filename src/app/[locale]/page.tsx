@@ -11,7 +11,7 @@ import { websiteJsonLd } from "@/lib/seo/jsonld";
 import { JsonLd } from "@/components/catalog/JsonLd";
 import type { PickerBrand } from "@/components/catalog/MachinePicker";
 import { Hero } from "@/components/home/Hero";
-import { CategoryGrid, FeaturedParts, MachineBrandTiles, QuickCategories, QuoteSteps, TrustFacts, pickCategories } from "@/components/home/HomeSections";
+import { CategoryGrid, FeaturedParts, MachineBrandTiles, QuickCategories, QuoteSteps, SupplyFacts, TrustFacts, pickCategories } from "@/components/home/HomeSections";
 import { PartsBookScene, type FigureItem } from "@/components/home/PartsBookScene";
 import { FIGURE_PARTS, type FigurePart } from "@/components/home/HookAssemblyFigure";
 import { getHomeContent } from "@/components/home/content";
@@ -165,8 +165,9 @@ export default async function HomePage({ params }: PageProps<"/[locale]">) {
       <MachineBrandTiles index="02" brands={boot.machineBrands} copy={content.machineBrands} />
       <CategoryGrid index="03" categories={homeCategories} copy={content.categories} className="max-lg:hidden" />
       <FeaturedParts index="04" parts={parts} copy={content.parts} className="max-lg:hidden" />
-      <QuoteSteps index="05" copy={content.rfq} whatsappHref={wa} />
-      <TrustFacts index="06" settings={settings} tel={tel} />
+      <SupplyFacts index="05" />
+      <QuoteSteps index="06" copy={content.rfq} whatsappHref={wa} />
+      <TrustFacts index="07" settings={settings} tel={tel} />
     </>
   );
 }

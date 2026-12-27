@@ -1,0 +1,16 @@
+/* Chinese pages only. Unlayered, so it wins over the Latin heading utilities:
+   Han characters need more line height and no tracking. */
+html[lang="zh-CN"] :is(h1, h2, h3) {
+  font-stretch: 100%;
+  line-height: 1.35;
+  letter-spacing: 0;
+}
+html[lang="zh-CN"] body {
+  line-height: 1.75;
+  line-break: strict;
+}
+html[lang="zh-CN"] .re-label {
+  font-family: inherit;
+  font-size: 0.8125rem;
+  letter-spacing: 0;
+}
