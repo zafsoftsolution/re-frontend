@@ -1867,6 +1867,55 @@ export async function fetchBlob(
   };
 }
 
+/** POST one file as multipart, with a single retry after a token refresh. */
+async function postFile<T>(path: string, file: File, fields: Record<string, string> = {}): Promise<T> {
+  const fd = new FormData();
+  fd.append("file", file);
+  for (const [k, v] of Object.entries(fields)) fd.append(k, v);
+  const headers: Record<string, string> = {};
+  const token = getAccess();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+  let res = await fetch(`${API}${path}`, { method: "POST", body: fd, headers });
+  if (res.status === 401) {
+    const refreshed = await tryRefresh();
+    if (refreshed) {
+      headers["Authorization"] = `Bearer ${refreshed}`;
+      res = await fetch(`${API}${path}`, { method: "POST", body: fd, headers });
+    }
+  }
+  if (!res.ok) {
+    let detail = "";
+    try {
+      detail = ((await res.json()) as { detail?: string }).detail ?? "";
+    } catch {
+      /* not json */
+    }
+    throw new DjangoApiError(detail || `Upload failed (${res.status})`, res.status, {});
+  }
+  return res.json() as Promise<T>;
+}
+
+export interface PhotoMatch {
+  id: string;
+  verdict: "exact" | "strong" | "possible" | "weak";
+  /** 0–1 likeness. */
+  score: number;
+  url: string;
+  original_name: string;
+  width: number;
+  height: number;
+  uploaded_at: string;
+  uploaded_by: string;
+  sha256: string;
+  products: { id: string; name: string }[];
+}
+
+export interface PhotoCheckResult {
+  /** How many protected photos were compared. */
+  checked: number;
+  matches: PhotoMatch[];
+}
+
 /** Save a Blob to disk via a temporary object URL. */
 export function saveBlob(blob: Blob, filename: string): void {
   const objectUrl = URL.createObjectURL(blob);
@@ -2873,39 +2922,20 @@ export const djangoAdmin = {
 
   // ── Media uploads (multipart) — used by image inputs in the form
   uploads: {
-    async create(
-      file: File,
-    ): Promise<{ url: string; path: string; name: string; size: number }> {
-      const fd = new FormData();
-      fd.append("file", file);
-      const endpoint = `${API}/site/uploads/`;
-      const headers: Record<string, string> = {};
-      const token =
-        typeof window !== "undefined" ? localStorage.getItem(ACCESS_KEY) : null;
-      if (token) headers["Authorization"] = `Bearer ${token}`;
+    /** `protect`: our own photo — the server adds our mark to the public copy
+     *  and keeps the original privately. */
+    create: (file: File, opts?: { protect?: boolean }) =>
+      postFile<{ url: string; path: string; name: string; size: number; protected?: boolean }>(
+        "/site/uploads/", file, opts?.protect ? { protect: "true" } : {},
+      ),
+  },
 
-      let res = await fetch(endpoint, { method: "POST", body: fd, headers });
-
-      // Single retry after a token refresh — mirrors `request()`.
-      if (res.status === 401) {
-        const refreshed = await tryRefresh();
-        if (refreshed) {
-          headers["Authorization"] = `Bearer ${refreshed}`;
-          res = await fetch(endpoint, { method: "POST", body: fd, headers });
-        }
-      }
-
-      if (!res.ok) {
-        let body: Record<string, unknown> = {};
-        try {
-          body = await res.json();
-        } catch {
-          /* not json */
-        }
-        const msg = (body.detail as string) || `Upload failed (${res.status})`;
-        throw new DjangoApiError(msg, res.status, {});
-      }
-      return res.json();
+  // ── Protected photos: is this picture a copy of one of ours?
+  protectedPhotos: {
+    check: (file: File) => postFile<PhotoCheckResult>("/site/protected-photos/check/", file),
+    downloadOriginal: async (id: string, name: string) => {
+      const { blob, filename } = await fetchBlob(`/site/protected-photos/${id}/original/`);
+      saveBlob(blob, filename || name || "original.jpg");
     },
   },
 
