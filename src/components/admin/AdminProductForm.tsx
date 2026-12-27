@@ -115,6 +115,7 @@ export default function AdminProductForm({ mode, slug }: Props) {
 
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState<"image" | "og" | null>(null);
+  const [ownPhoto, setOwnPhoto] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [imgUrl, setImgUrl] = useState("");
 
@@ -248,7 +249,9 @@ export default function AdminProductForm({ mode, slug }: Props) {
     setUploading(target);
     setError(null);
     try {
-      const { url } = await djangoAdmin.uploads.create(file);
+      const protect = target === "image" && ownPhoto;
+      const { url, protected: marked } = await djangoAdmin.uploads.create(file, { protect });
+      if (protect && !marked) setError("The photo was uploaded without our web address on it. Update the backend, then upload it again.");
       if (target === "image") setImages((prev) => [...prev, url]);
       else setOgImage(url);
     } catch (err) {
@@ -725,6 +728,14 @@ export default function AdminProductForm({ mode, slug }: Props) {
                 className="shrink-0 h-10 px-3 border border-re-steel-300 text-[13px] text-navy hover:border-navy">
                 Add
               </button>
+            </div>
+            <div className="pt-3">
+              <Toggle label="This is our own photo: add our web address to it" checked={ownPhoto} onChange={setOwnPhoto} />
+              <p className={hintCls + " mt-1.5"}>
+                {ownPhoto
+                  ? "The website shows the marked copy. The original stays private as your proof."
+                  : "Uploaded without a mark. Use this for photos from a supplier or manufacturer."}
+              </p>
             </div>
             <label className="mt-2 inline-flex items-center gap-2 text-[13px] font-medium text-re-blue-text hover:underline cursor-pointer">
               {uploading === "image" ? <Loader2 size={13} className="animate-spin" /> : <Upload size={13} />}

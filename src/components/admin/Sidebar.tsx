@@ -34,6 +34,7 @@ import {
   Inbox,
   ReceiptText,
   RefreshCw,
+  ScanSearch,
   Search,
   Settings,
   Shield,
@@ -98,6 +99,8 @@ const NAV: { section: string; items: NavItem[] }[] = [
         permission: "catalog.product.view" },
       { label: "Import parts", href: "/admin/products/import", icon: FileSpreadsheet,
         permission: "catalog.product.create" },
+      { label: "Check a photo", href: "/admin/photo-check", icon: ScanSearch,
+        permission: "catalog.product.view" },
     ],
   },
   {
