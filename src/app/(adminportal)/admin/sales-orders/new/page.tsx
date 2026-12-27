@@ -619,6 +619,7 @@ function NewSalesOrderForm({ challanOnly }: { challanOnly: boolean }) {
                   ))}
                 </select>
               </Field>
+              {!challanOnly && (
               <Field label="Payment method">
                 <select
                   value={paymentMethod}
@@ -633,7 +634,8 @@ function NewSalesOrderForm({ challanOnly }: { challanOnly: boolean }) {
                   ))}
                 </select>
               </Field>
-              <Field label="Customer PO / work order no." className="col-span-2" hint="Printed as PO No on invoice & challan">
+              )}
+              <Field label="Customer PO / work order no." className={challanOnly ? "col-span-1 md:col-span-3" : "col-span-2"} hint="Printed as PO No on invoice & challan">
                 <input
                   value={customerReference}
                   onChange={(e) => setCustomerReference(e.target.value)}
@@ -704,10 +706,14 @@ function NewSalesOrderForm({ challanOnly }: { challanOnly: boolean }) {
                     <tr>
                       <th className="text-left font-medium pl-4 pr-2 py-2.5 min-w-[200px]">Item</th>
                       <th className="text-right font-medium px-2 py-2.5 w-[120px] min-w-[120px]">Qty</th>
-                      <th className="text-right font-medium px-2 py-2.5 min-w-[110px]">Unit price</th>
-                      <th className="text-right font-medium px-2 py-2.5 min-w-[64px]">Disc %</th>
-                      <th className="text-right font-medium px-2 py-2.5 min-w-[64px]">Tax %</th>
-                      <th className="text-right font-medium px-2 py-2.5 min-w-[130px]">Total</th>
+                      {!challanOnly && (
+                        <>
+                          <th className="text-right font-medium px-2 py-2.5 min-w-[110px]">Unit price</th>
+                          <th className="text-right font-medium px-2 py-2.5 min-w-[64px]">Disc %</th>
+                          <th className="text-right font-medium px-2 py-2.5 min-w-[64px]">Tax %</th>
+                          <th className="text-right font-medium px-2 py-2.5 min-w-[130px]">Total</th>
+                        </>
+                      )}
                       <th className="text-left font-medium px-2 py-2.5 min-w-[150px]">Stock split</th>
                       <th className="px-2 py-2.5 w-[40px]">
                         <span className="sr-only">Remove</span>
@@ -720,6 +726,7 @@ function NewSalesOrderForm({ challanOnly }: { challanOnly: boolean }) {
                         key={line.key}
                         line={line}
                         suppliers={suppliers}
+                        hidePrices={challanOnly}
                         onChange={(patch) => setLine(line.key, patch)}
                         onRemove={() => removeLine(line.key)}
                       />
@@ -754,6 +761,24 @@ function NewSalesOrderForm({ challanOnly }: { challanOnly: boolean }) {
 
         {/* ── Right column ──────────────────────────────────────────── */}
         <aside className="space-y-4 2xl:sticky 2xl:top-4 self-start">
+          {challanOnly ? (
+            /* A challan carries quantities only — no prices, totals or payment.
+               Prices are set later, if and when this order is invoiced. */
+            <section className="bg-white border border-[var(--jmn-line)] rounded-lg p-5 space-y-3">
+              <h2 className="text-[10px] tracking-[0.3em] uppercase text-gold">Delivery challan</h2>
+              <div className="space-y-2 text-sm">
+                <Row label="Lines" value={String(lines.length)} />
+                <Row label="Total units" value={String(totals.units)} />
+                <Row label="Delivered now (in stock)" value={String(totals.fromStockUnits)} />
+                <Row label="To source (later challan)" value={String(totals.toSourceUnits)} />
+              </div>
+              <p className="pt-3 border-t border-[var(--jmn-line)] text-[11px] text-ink/55">
+                No prices on a challan — quantities only. If you invoice it later, the invoice is
+                linked to this challan and the prices are set then.
+              </p>
+            </section>
+          ) : (
+          <>
           <section className="bg-white border border-[var(--jmn-line)] rounded-lg p-5 space-y-2">
             <h2 className="text-[10px] tracking-[0.3em] uppercase text-gold mb-1">Totals</h2>
             <Row label="Subtotal" value={fmtMoney(totals.subtotal, CURRENCY)} />
@@ -869,6 +894,8 @@ function NewSalesOrderForm({ challanOnly }: { challanOnly: boolean }) {
               </span>
             </label>
           </section>
+          </>
+          )}
 
           <button
             type="button"
@@ -928,11 +955,13 @@ function NewSalesOrderForm({ challanOnly }: { challanOnly: boolean }) {
 function SaleLineRows({
   line,
   suppliers,
+  hidePrices = false,
   onChange,
   onRemove,
 }: {
   line: DraftLine;
   suppliers: SupplierShape[];
+  hidePrices?: boolean;
   onChange: (patch: Partial<DraftLine>) => void;
   onRemove: () => void;
 }) {
@@ -1033,6 +1062,8 @@ function SaleLineRows({
           />
         </td>
 
+        {!hidePrices && (
+        <>
         {/* Unit price */}
         <td className="px-2 py-2 align-top">
           <input
@@ -1081,6 +1112,8 @@ function SaleLineRows({
         <td className="px-2 py-2 align-top text-right tabular font-medium text-navy whitespace-nowrap leading-8">
           {fmtMoney(m.total, CURRENCY)}
         </td>
+        </>
+        )}
 
         {/* Stock split */}
         <td className="px-2 py-2 align-top">
@@ -1147,7 +1180,7 @@ function SaleLineRows({
 
       {line.sourcingOpen && (
         <tr id={sourcingId} className="bg-[#FAFAFA]">
-          <td colSpan={8} className="pl-4 sm:pl-16 pr-4 pb-3 pt-1">
+          <td colSpan={hidePrices ? 4 : 8} className="pl-4 sm:pl-16 pr-4 pb-3 pt-1">
             <div className="flex flex-wrap items-end gap-3">
               <Field label="Preferred supplier" className="w-[240px] max-w-full">
                 <select
@@ -1163,6 +1196,7 @@ function SaleLineRows({
                   ))}
                 </select>
               </Field>
+              {!hidePrices && (
               <Field label="Est. unit cost" className="w-[140px]">
                 <input
                   type="number"
@@ -1174,6 +1208,7 @@ function SaleLineRows({
                   className="input !h-8 tabular"
                 />
               </Field>
+              )}
               <Field label="Unit" className="w-[110px]">
                 <UnitInput
                   value={line.unit}
@@ -1190,6 +1225,7 @@ function SaleLineRows({
                   className="input !h-8"
                 />
               </Field>
+              {!hidePrices && (
               <div className="pb-1.5 text-[12px]">
                 <span className="text-[10px] tracking-[0.18em] uppercase text-ink/55 mr-2">Margin</span>
                 {lineMargin === null ? (
@@ -1210,6 +1246,7 @@ function SaleLineRows({
                   </span>
                 )}
               </div>
+              )}
             </div>
           </td>
         </tr>

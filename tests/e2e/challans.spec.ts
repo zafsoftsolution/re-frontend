@@ -204,9 +204,15 @@ test("c. challan-only order: no invoice, challan exists", async ({ page }) => {
   await login(page);
   await page.goto("/admin/sales-orders/new?type=challan");
   await expect(page.getByRole("heading", { name: "New delivery challan" })).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByRole("checkbox", { name: /Issue invoice now/ })).not.toBeChecked();
-  await expect(page.getByRole("checkbox", { name: /Create delivery challan now/ })).toBeChecked();
+  // A challan is quantities only: no invoice toggle, payment, prices or totals.
+  await expect(page.getByRole("checkbox", { name: /Issue invoice now/ })).toHaveCount(0);
+  await expect(page.getByText("Payment method")).toHaveCount(0);
   await bookFromForm(page, CUSTOMER_B, 3);
+  await expect(page.getByRole("columnheader", { name: /Unit price|Total|Disc|Tax/ })).toHaveCount(0);
+  await expect(page.getByLabel(/^Unit price for /)).toHaveCount(0);
+  const aside = page.locator("aside").filter({ hasText: "Total units" });
+  await expect(aside).toContainText("Delivery challan");
+  await expect(aside).not.toContainText(/Grand total|Subtotal|BDT|Est\. cost|margin/i);
   await shot(page, "ch-02-new-challan-only");
 
   await page.getByRole("button", { name: /^Create challan$/ }).click();
