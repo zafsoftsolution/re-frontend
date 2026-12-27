@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { getPathname } from "@/i18n/navigation";
 import { routing, type Locale } from "@/i18n/routing";
 import { absoluteUrl } from "./jsonld";
+import { clip, pageTitle } from "./text";
+import { BUSINESS } from "@/config/business";
 
 /** Locale-prefixed path for a locale-less href ("/machines" → "/bn/machines"). */
 export const localePath = (href: string, locale: Locale) => getPathname({ href, locale });
@@ -9,10 +11,14 @@ export const localePath = (href: string, locale: Locale) => getPathname({ href, 
 /** Absolute URL of a locale-less href in `locale`. */
 export const localeUrl = (href: string, locale: Locale) => absoluteUrl(localePath(href, locale));
 
+/** hreflang values: both versions target Bangladesh. The same keys are used
+ *  in the sitemaps (lib/seo/sitemap.ts). */
+export const HREFLANG: Record<Locale, string> = { en: "en-BD", bn: "bn-BD" };
+
 /**
- * Per-page metadata for catalogue routes: canonical + hreflang (en, bn,
+ * Per-page metadata for catalogue routes: canonical + hreflang (en-BD, bn-BD,
  * x-default → en), Open Graph with the page image (falls back to the site
- * card), optional noindex. `title` goes through the layout's template
+ * card), optional noindex. `title` gets the site name (see pageTitle)
  * unless it came from an admin-written seo_title (used as-is).
  */
 export function catalogMetadata({
@@ -23,7 +29,7 @@ export function catalogMetadata({
   description,
   image,
   noindex = false,
-  siteName,
+  siteName: setName,
 }: {
   locale: Locale;
   href: string;
@@ -34,14 +40,16 @@ export function catalogMetadata({
   noindex?: boolean;
   siteName: string;
 }): Metadata {
+  // The admin site name is English; Bangla pages use the Bangla business name.
+  const siteName = locale === "bn" && !/[\u0980-\u09FF]/.test(setName) ? BUSINESS.nameBn : setName;
   const canonical = localePath(href, locale);
   const languages: Record<string, string> = {};
-  for (const l of routing.locales) languages[l] = localePath(href, l);
+  for (const l of routing.locales) languages[HREFLANG[l]] = localePath(href, l);
   languages["x-default"] = localePath(href, routing.defaultLocale);
-  const desc = description?.replace(/\s+/g, " ").trim().slice(0, 300) || undefined;
-  const ogTitle = seoTitle || `${title} · ${siteName}`;
+  const desc = description ? clip(description) || undefined : undefined;
+  const ogTitle = seoTitle || pageTitle(title, siteName);
   return {
-    title: seoTitle ? { absolute: seoTitle } : title,
+    title: { absolute: ogTitle },
     description: desc,
     alternates: { canonical, languages },
     openGraph: {

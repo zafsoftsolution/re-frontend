@@ -77,7 +77,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[locale]">): Pr
   const twitterHandle = seo.twitterHandle ? `@${seo.twitterHandle.replace(/^@/, "")}` : undefined;
   return {
     metadataBase: new URL(SITE_URL),
-    title: { default: title, template: `%s · ${t("siteName")}` },
+    title: { default: title, template: `%s | ${t("siteName")}` },
     description,
     applicationName: "Rakib Enterprise",
     openGraph: {

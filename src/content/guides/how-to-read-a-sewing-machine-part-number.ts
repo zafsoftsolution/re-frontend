@@ -3,16 +3,16 @@ import type { Guide } from "./types";
 const guide: Guide = {
   slug: "how-to-read-a-sewing-machine-part-number",
   published: "2026-11-04",
-  updated: "2026-11-04",
+  updated: "2026-12-27",
   tag: "PART NO.",
   en: {
-    title: "How to read a sewing machine part number",
+    title: "How to find and read a sewing machine part number",
     description:
-      "Where to find the number — parts book, old part, packet — and the details (suffix, machine sub-class) that decide whether a spare part fits.",
+      "Where to find a sewing machine's OEM part number — parts book, packet, old part — how to read the suffix, and how to find the right spare part with it.",
     blocks: [
       {
         t: "p",
-        text: "A part number is the only description of a spare part that means the same thing to you, to us and to the machine maker. “Bobbin case for Juki” can mean a dozen different parts; a full part number means exactly one. This guide explains where to find the number and how to read it, so the first part we send is the right one.",
+        text: "A part number is the only description of a spare part that means the same thing to you, to us and to the machine maker. “Bobbin case for Juki” can mean a dozen different parts; a full part number means exactly one. This guide explains where to find the number and how to read it, so the first part we send is the right one. The machine maker's own number is often called the **OEM part number**; compatible parts are usually sold under that same number.",
       },
       { t: "h2", id: "where", text: "Where to find the number" },
       {
@@ -59,21 +59,30 @@ const guide: Guide = {
           "Send it on WhatsApp, or attach the photos to a [quote request](/rfq). We match it against the parts lists.",
         ],
       },
-      { t: "h2", id: "search", text: "Typing a number into our search" },
+      { t: "h2", id: "search", text: "Finding the part from its OEM number" },
       {
         t: "p",
         text: "Our [search](/search) ignores spaces, hyphens, dots and capitals, and accepts Bangla digits, so `b1109 552 h00` finds `B1109-552-H00`. An exact match is pinned at the top of the results. If nothing comes up, request a quote with the number anyway — we can often source parts that are not listed yet.",
       },
+      {
+        t: "ul",
+        items: [
+          "**Check the machine models** on the part's page against your model plate.",
+          "**Check the grade.** One OEM number can cover a genuine part and a compatible one; see [genuine vs compatible](/guides/genuine-vs-compatible-parts).",
+          "**Several numbers to find?** Put them in one list and [request a bulk quotation](/guides/how-to-request-a-bulk-quotation-for-sewing-machine-parts).",
+          "**Belts and needles** are often marked with a size code instead of a part number: see [timing belts](/guides/how-to-identify-a-timing-belt) and [needles](/guides/industrial-needle-systems-and-sizes).",
+        ],
+      },
     ],
   },
   bn: {
-    title: "সেলাই মেশিনের পার্ট নম্বর কীভাবে পড়বেন",
+    title: "সেলাই মেশিনের পার্ট নম্বর কোথায় পাবেন, কীভাবে পড়বেন",
     description:
-      "পার্ট নম্বর কোথায় পাবেন — পার্টস বুক, পুরোনো পার্টস, প্যাকেট — এবং কোন খুঁটিনাটি (সাফিক্স, মেশিনের সাব-ক্লাস) ঠিক করে দেয় পার্টসটি মিলবে কি না।",
+      "সেলাই মেশিনের OEM পার্ট নম্বর কোথায় পাবেন — পার্টস বুক, প্যাকেট, পুরোনো পার্টস — সাফিক্স কীভাবে পড়বেন, আর নম্বর দিয়ে সঠিক স্পেয়ার পার্টস কীভাবে খুঁজবেন।",
     blocks: [
       {
         t: "p",
-        text: "স্পেয়ার পার্টসের একমাত্র বর্ণনা যা আপনার, আমাদের এবং মেশিন নির্মাতার কাছে একই অর্থ বহন করে, তা হলো পার্ট নম্বর। “জুকির ববিন কেস” বললে এক ডজন আলাদা পার্টস বোঝাতে পারে; পূর্ণ পার্ট নম্বর বোঝায় ঠিক একটি। এই গাইডে দেখানো হয়েছে নম্বরটি কোথায় পাবেন এবং কীভাবে পড়বেন, যাতে প্রথমবারেই সঠিক পার্টস পাঠানো যায়।",
+        text: "স্পেয়ার পার্টসের একমাত্র বর্ণনা যা আপনার, আমাদের এবং মেশিন নির্মাতার কাছে একই অর্থ বহন করে, তা হলো পার্ট নম্বর। “জুকির ববিন কেস” বললে এক ডজন আলাদা পার্টস বোঝাতে পারে; পূর্ণ পার্ট নম্বর বোঝায় ঠিক একটি। এই গাইডে দেখানো হয়েছে নম্বরটি কোথায় পাবেন এবং কীভাবে পড়বেন, যাতে প্রথমবারেই সঠিক পার্টস পাঠানো যায়। মেশিন নির্মাতার নিজস্ব নম্বরকে অনেকে **OEM পার্ট নম্বর** বলেন; কম্প্যাটিবল পার্টসও সাধারণত ওই একই নম্বরে বিক্রি হয়।",
       },
       { t: "h2", id: "where", text: "নম্বর কোথায় পাবেন" },
       {
@@ -120,10 +129,19 @@ const guide: Guide = {
           "হোয়াটসঅ্যাপে পাঠান, অথবা [কোটেশন অনুরোধে](/rfq) ছবি সংযুক্ত করুন। আমরা পার্টস লিস্টের সঙ্গে মিলিয়ে দেখব।",
         ],
       },
-      { t: "h2", id: "search", text: "আমাদের সার্চে নম্বর লেখা" },
+      { t: "h2", id: "search", text: "OEM নম্বর দিয়ে পার্টস খোঁজা" },
       {
         t: "p",
         text: "আমাদের [সার্চ](/search) স্পেস, হাইফেন, ডট ও বড়-ছোট হাতের অক্ষরের পার্থক্য উপেক্ষা করে এবং বাংলা সংখ্যাও বোঝে, তাই `b1109 552 h00` লিখলেও `B1109-552-H00` পাওয়া যায়। হুবহু মিল ফলাফলের শীর্ষে দেখানো হয়। কিছু না পেলেও নম্বরসহ কোটেশন অনুরোধ পাঠান — তালিকায় নেই এমন পার্টসও আমরা প্রায়ই সংগ্রহ করে দিতে পারি।",
+      },
+      {
+        t: "ul",
+        items: [
+          "**মেশিনের মডেল মেলান।** পার্টসের পাতায় দেওয়া মডেলের সঙ্গে আপনার মেশিনের মডেল প্লেট মিলিয়ে নিন।",
+          "**গ্রেড দেখুন।** একই OEM নম্বরে জেনুইন ও কম্প্যাটিবল দুটোই থাকতে পারে; দেখুন [জেনুইন বনাম কম্প্যাটিবল](/guides/genuine-vs-compatible-parts)।",
+          "**একসঙ্গে অনেক নম্বর?** এক তালিকায় লিখে [বাল্ক কোটেশন চান](/guides/how-to-request-a-bulk-quotation-for-sewing-machine-parts)।",
+          "**বেল্ট ও নিডলের** গায়ে অনেক সময় পার্ট নম্বরের বদলে সাইজ কোড থাকে: দেখুন [টাইমিং বেল্ট](/guides/how-to-identify-a-timing-belt) ও [নিডল](/guides/industrial-needle-systems-and-sizes)।",
+        ],
       },
     ],
   },

@@ -20,7 +20,7 @@ type Props = PageProps<"/[locale]/contact">;
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = await resolveLocale(params);
   const t = await getTranslations({ locale, namespace: "contact" });
-  return contentMetadata(locale, "/contact", t("title"), t("metaDescription"));
+  return contentMetadata(locale, "/contact", t("metaTitle"), t("metaDescription"));
 }
 
 type T = Awaited<ReturnType<typeof getTranslations>>;

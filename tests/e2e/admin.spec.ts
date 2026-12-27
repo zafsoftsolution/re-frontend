@@ -82,7 +82,7 @@ test("quotes inbox: list, search and detail", async ({ page }) => {
   await shot(page, "quotes-list");
   await table.getByRole("link", { name: /RFQ-/ }).first().click();
   await expect(page.getByTestId("quote-reference")).toHaveText(/RFQ-\d{4}-\d+/);
-  await expect(page.getByRole("link", { name: "01711000001" })).toHaveAttribute("href", "tel:01711000001");
+  await expect(page.getByRole("link", { name: "01711-000001" }).first()).toHaveAttribute("href", "tel:+8801711000001");
   await expect(page.getByRole("link", { name: "WhatsApp" }).first()).toHaveAttribute("href", /wa\.me\/8801711000001/);
 });
 

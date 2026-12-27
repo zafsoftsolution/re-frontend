@@ -4,7 +4,7 @@ import { routing } from "./i18n/routing";
 import { guardCatalogPath } from "./lib/api/catalog-index";
 import { catalogLookup } from "./lib/api/catalog-index-store";
 import { redirectTable } from "./lib/api/redirect-store";
-import { legacyRedirect, redirectUrl, resolveRedirect } from "./lib/redirects";
+import { canonicalHostRedirect, legacyRedirect, redirectUrl, resolveRedirect } from "./lib/redirects";
 import { SUBPATHS } from "./content/slugs";
 
 const handleI18nRouting = createMiddleware(routing);
@@ -36,17 +36,32 @@ const SECTIONS = new Set([
   "delivery",
   "guides",
   "policies",
+  "supplier-partnership",
 ]);
+
+/**
+ * Simplified-Chinese pages. Only the supplier page exists in Chinese, so
+ * zh-cn is not a next-intl locale: src/app/(zh)/zh-cn has its own root layout.
+ */
+const ZH_PAGES = new Set(["/zh-cn/supplier-partnership", "/zh-cn/supplier-partnership/thanks"]);
 
 const CATALOG = new Set(["machines", "parts", "categories", "brands"]);
 
 export default async function proxy(request: NextRequest) {
+  // 0. One host: www.<site> served a full duplicate of every page.
+  const canonicalHost = canonicalHostRedirect(request.headers.get("host"), request.nextUrl.pathname, request.nextUrl.search);
+  if (canonicalHost) return NextResponse.redirect(canonicalHost, 301);
+
   // 1. Admin-managed redirects (in-memory copy; none while the backend is
   //    unreachable), then the old storefront's URLs. Query strings are kept.
   const { pathname } = request.nextUrl;
   const redirect =
     resolveRedirect(await redirectTable(), pathname) ?? legacyRedirect(pathname, routing.locales);
   if (redirect) return NextResponse.redirect(redirectUrl(redirect, request.url), redirect.status);
+
+  if (ZH_PAGES.has(pathname)) return NextResponse.next();
+  // The supplier page has no Bangla version (audience: overseas suppliers).
+  if (/^\/bn\/supplier-partnership(\/|$)/.test(pathname)) return NextResponse.redirect(new URL(`/supplier-partnership${request.nextUrl.search}`, request.url), 308);
 
   const segments = request.nextUrl.pathname.split("/").filter(Boolean);
   const prefixed = (routing.locales as readonly string[]).includes(segments[0] ?? "");

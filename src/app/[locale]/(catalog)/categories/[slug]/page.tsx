@@ -7,8 +7,11 @@ import type { Locale } from "@/i18n/routing";
 import { getAllParts, getBootstrap, getCategory, getMachineBrands, getMachineModels } from "@/lib/api/site";
 import type { CategoryDetail, PartSummary } from "@/lib/api/types";
 import { hasActiveFilters, parseListingParams, type SearchParamsRecord } from "@/lib/catalog/listing";
-import { breadcrumbJsonLd, joinList, placeholder, PRERENDER, topParams, prerenderIndex } from "@/lib/catalog/page";
-import { catalogMetadata } from "@/lib/seo/metadata";
+import { partHeading } from "@/lib/catalog/display";
+import { breadcrumbJsonLd, placeholder, PRERENDER, topParams, prerenderIndex } from "@/lib/catalog/page";
+import { indexable } from "@/lib/seo/indexable";
+import { itemList } from "@/lib/seo/jsonld";
+import { catalogMetadata, localeUrl } from "@/lib/seo/metadata";
 import { SheetHeader } from "@/components/catalog/SheetHeader";
 import { JsonLd } from "@/components/catalog/JsonLd";
 import { ListingView } from "@/components/catalog/ListingView";
@@ -50,20 +53,20 @@ async function categoryParts(locale: Locale, category: CategoryDetail): Promise<
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { locale, category } = await load(params);
-  const [t, boot, sp] = await Promise.all([getTranslations({ locale }), getBootstrap(locale), searchParams]);
-  const brands = boot.machineBrands.map((b) => b.name);
+  const [t, boot, sp, parts] = await Promise.all([getTranslations({ locale }), getBootstrap(locale), searchParams, categoryParts(locale, category)]);
+  // "Laser Machine Parts for Industrial Sewing Machines" would be wrong/redundant.
+  const ownNoun = /machine|মেশিন/i.test(category.name) || category.name.length > 26;
   return catalogMetadata({
     locale,
     href: `/categories/${category.slug}`,
-    title: category.name,
+    title: t(ownNoun ? "catalog.category.metaTitleShort" : "catalog.category.metaTitle", { category: category.name }),
     seoTitle: category.seoTitle,
     description:
       category.seoDescription ||
-      category.description ||
-      t("catalog.category.metaDescription", { category: category.name, brands: joinList(brands, locale, 5) }),
+      t(!parts.length ? "catalog.category.metaDescriptionEmpty" : ownNoun ? "catalog.category.metaDescriptionShort" : "catalog.category.metaDescription", { category: category.name, count: parts.length }),
     image: category.ogImage || category.bannerImage || category.image,
     // Facet / paged URLs: crawlable but not indexed; canonical is the base.
-    noindex: hasActiveFilters(parseListingParams(sp as SearchParamsRecord)) || Boolean(sp.page),
+    noindex: hasActiveFilters(parseListingParams(sp as SearchParamsRecord)) || Boolean(sp.page) || !indexable.category(parts.length),
     siteName: boot.settings.siteName || t("meta.siteName"),
   });
 }
@@ -95,10 +98,8 @@ async function CategoryListing({ locale, category, searchParams }: { locale: Loc
 export default async function CategoryPage({ params, searchParams }: Props) {
   const { locale, category } = await load(params);
   setRequestLocale(locale);
-  const [t, total] = await Promise.all([
-    getTranslations({ locale }),
-    categoryParts(locale, category).then((p) => p.length),
-  ]);
+  const [t, parts] = await Promise.all([getTranslations({ locale }), categoryParts(locale, category)]);
+  const total = parts.length;
   const iconKey = partIconFor(`${category.slug} ${category.name}`);
   const Icon = iconKey ? PART_ICONS[iconKey] : null;
 
@@ -111,7 +112,12 @@ export default async function CategoryPage({ params, searchParams }: Props) {
 
   return (
     <>
-      <JsonLd data={breadcrumbJsonLd(crumbs, locale, `/categories/${category.slug}`)} />
+      <JsonLd
+        data={[
+          breadcrumbJsonLd(crumbs, locale, `/categories/${category.slug}`),
+          ...(total ? [itemList(parts.slice(0, 50).map((p) => ({ name: partHeading(p), url: localeUrl(`/parts/${p.slug}`, locale) })), category.name)] : []),
+        ]}
+      />
       <SheetHeader
         crumbs={crumbs}
         eyebrow={t("catalog.category.eyebrow")}

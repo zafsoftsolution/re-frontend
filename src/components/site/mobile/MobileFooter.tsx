@@ -9,6 +9,7 @@ import { telHref, whatsappHref } from "@/lib/format";
 import { DEVICES_HREF } from "../nav";
 import { FooterAccordion, type FooterLink } from "./FooterAccordion";
 import { LocaleSegmented } from "./LocaleSegmented";
+import { SupplierFooterLink } from "@/components/supplier/SupplierFooterLink";
 
 const POLICIES = ["shipping", "returns", "payment", "privacy", "terms"] as const;
 
@@ -137,6 +138,7 @@ export function MobileFooter({ settings, year, showDevices }: { settings: SiteSe
             )}
           />
         ))}
+        <SupplierFooterLink className="flex min-h-14 items-center border-b border-white/12 text-[1rem] font-semibold text-white" />
       </div>
 
       <section aria-labelledby="ft-pay" className="mt-6">

@@ -5,6 +5,7 @@
  * sold direct with a real price; quote parts never carry a price.
  */
 import type { Availability, PartDetail } from "@/lib/api/types";
+import { isMakerBrand, isSizeList, partHeading, partNumbers } from "@/lib/catalog/display";
 
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "https://rakibenterprise-bd.com").replace(/\/+$/, "");
 
@@ -71,31 +72,31 @@ export function productJsonLd(
     | "availability"
   > & { brand?: { name: string } | null; category?: { name: string } | null },
   /** countryOfOrigin: English country name ("Taiwan"), when known. */
-  opts: { url: string; compatibleWith?: string[]; countryOfOrigin?: string },
+  opts: { url: string; name?: string; description?: string; compatibleWith?: string[]; countryOfOrigin?: string },
 ): Thing {
   const images = (part.images.length ? part.images : part.image ? [part.image] : []).map(absoluteUrl);
   const brandName = part.brand?.name || part.brandName;
-  const description = part.shortDescription || part.description;
+  const description = opts.description || part.shortDescription || part.description;
+  // One number → MPN. Several (a set, or old/new numbers) are listed as
+  // properties; sizes typed in the number field are a size, never an MPN.
+  const numbers = partNumbers(part.partNumber);
+  const extra = [
+    ...(numbers.length > 1 ? numbers.map((value) => ({ "@type": "PropertyValue", name: "Part number", value })) : []),
+    ...part.altPartNumbers.map((value) => ({ "@type": "PropertyValue", name: "Alternative part number", value })),
+  ];
   const product: Thing = {
     "@context": "https://schema.org",
     "@type": "Product",
-    name: part.name,
+    name: opts.name || partHeading(part),
     url: opts.url,
-    ...(part.partNumber ? { mpn: part.partNumber } : {}),
+    ...(numbers.length === 1 ? { mpn: numbers[0] } : {}),
+    ...(isSizeList(part.partNumber) ? { size: part.partNumber } : {}),
     ...(part.sku ? { sku: part.sku } : {}),
-    ...(brandName ? { brand: { "@type": "Brand", name: brandName } } : {}),
+    ...(brandName && isMakerBrand(brandName) ? { brand: { "@type": "Brand", name: brandName } } : {}),
     ...(images.length ? { image: images } : {}),
     ...(description ? { description: description.slice(0, 5000) } : {}),
     ...(part.category?.name || part.categoryName ? { category: part.category?.name || part.categoryName } : {}),
-    ...(part.altPartNumbers.length
-      ? {
-          additionalProperty: part.altPartNumbers.map((v) => ({
-            "@type": "PropertyValue",
-            name: "Alternative part number",
-            value: v,
-          })),
-        }
-      : {}),
+    ...(extra.length ? { additionalProperty: extra } : {}),
     ...(opts.countryOfOrigin ? { countryOfOrigin: { "@type": "Country", name: opts.countryOfOrigin } } : {}),
     ...(opts.compatibleWith?.length ? { isAccessoryOrSparePartFor: opts.compatibleWith.map((name) => ({ "@type": "Product", name })) } : {}),
   };

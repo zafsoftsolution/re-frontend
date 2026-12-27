@@ -13,7 +13,7 @@ type Props = PageProps<"/[locale]/guides">;
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const locale = await resolveLocale(params);
   const t = await getTranslations({ locale, namespace: "guides" });
-  return contentMetadata(locale, "/guides", t("title"), t("metaDescription"));
+  return contentMetadata(locale, "/guides", t("metaTitle"), t("metaDescription"));
 }
 
 export default async function GuidesPage({ params }: Props) {

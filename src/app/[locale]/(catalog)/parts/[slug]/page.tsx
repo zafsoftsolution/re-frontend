@@ -12,6 +12,7 @@ import { imageSource, type ImageSource } from "@/lib/media";
 import { formatBDT, whatsappHref } from "@/lib/format";
 import { isDirect } from "@/lib/sales";
 import { breadcrumbJsonLd, placeholder, PRERENDER, topParams, prerenderIndex } from "@/lib/catalog/page";
+import { isSizeList, sameNumber, uniqueHeading } from "@/lib/catalog/display";
 import { catalogMetadata, localePath, localeUrl } from "@/lib/seo/metadata";
 import { productJsonLd } from "@/lib/seo/jsonld";
 import { Breadcrumbs } from "@/components/ui/Breadcrumbs";
@@ -51,21 +52,25 @@ async function load(params: Props["params"]): Promise<{ locale: Locale; part: Pa
   return { locale, part };
 }
 
-const titleOf = (p: PartDetail) => (p.partNumber && !p.name.includes(p.partNumber) ? `${p.partNumber} · ${p.name}` : p.name);
+/** Parts of the same type: related parts, and the listings to tell this one apart from. */
+/** The whole list (one cached call shared by every part page): the same number
+ *  is sometimes filed under two part types. */
+const allFor = (locale: Locale) => getAllParts(locale, {});
+
+const poolFor = (locale: Locale, part: PartDetail) =>
+  part.category ? getAllParts(locale, { category: part.category.slug }) : Promise.resolve([] as PartSummary[]);
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { locale, part } = await load(params);
-  const [t, boot] = await Promise.all([getTranslations({ locale }), getBootstrap(locale)]);
-  const fits = part.machineModels.slice(0, 3).map((m) => `${m.brandName} ${m.name}`).join(", ");
+  const [t, boot, all] = await Promise.all([getTranslations({ locale }), getBootstrap(locale), allFor(locale)]);
+  const heading = uniqueHeading(part, all);
+  const models = part.machineModels.slice(0, 2).map((m) => `${m.brandName} ${m.name}`).join(", ");
   const description =
-    part.seoDescription ||
-    [part.shortDescription || part.name, part.partNumber && `${t("ui.partNumber")} ${part.partNumber}`, fits && `${t("catalog.part.fits")}: ${fits}`]
-      .filter(Boolean)
-      .join(" · ");
+    part.seoDescription || t("catalog.part.metaDescription", { heading, fits: models ? t("catalog.part.metaFits", { models }) : "" });
   return catalogMetadata({
     locale,
     href: `/parts/${part.slug}`,
-    title: titleOf(part),
+    title: t("catalog.part.metaTitle", { heading }),
     seoTitle: part.seoTitle,
     description,
     image: part.ogImage || part.images[0] || part.image,
@@ -98,10 +103,11 @@ function groupModels(models: MachineModelSummary[]) {
 export default async function PartPage({ params }: Props) {
   const { locale, part } = await load(params);
   setRequestLocale(locale);
-  const [t, boot, pool] = await Promise.all([
+  const [t, boot, pool, all] = await Promise.all([
     getTranslations({ locale }),
     getBootstrap(locale),
-    part.category ? getAllParts(locale, { category: part.category.slug }) : Promise.resolve([] as PartSummary[]),
+    poolFor(locale, part),
+    allFor(locale),
   ]);
   const direct = isDirect(part, boot.settings.directOrdersEnabled);
   const url = localeUrl(`/parts/${part.slug}`, locale);
@@ -110,7 +116,9 @@ export default async function PartPage({ params }: Props) {
   // No brand → the origin is the maker label ("Taiwan made"); never "unbranded".
   const origin = part.originCountry;
   const images = part.images.map(imageSource).filter((x): x is ImageSource => x !== null);
-  const related = relatedParts(part, pool);
+  const heading = uniqueHeading(part, all);
+  const twins = sameNumber(part, all);
+  const related = relatedParts(part, pool.filter((p) => !twins.some((x) => x.slug === p.slug)));
   const fitsGroups = groupModels(part.machineModels);
   const waText = t("catalog.part.whatsappText", { name: part.name, partNumber: part.partNumber || "—", url });
   const waHref = whatsappHref(whatsapp, waText);
@@ -189,6 +197,12 @@ export default async function PartPage({ params }: Props) {
           breadcrumbJsonLd(crumbs, locale, `/parts/${part.slug}`),
           productJsonLd(direct ? part : { ...part, price: null }, {
             url,
+            name: heading,
+            // What the page shows; else its meta description. The short
+            // description is only the name typed again.
+            description:
+              part.description ||
+              t("catalog.part.metaDescription", { heading, fits: "" }),
             compatibleWith: part.machineModels.map((m) => `${m.brandName} ${m.name}`),
             countryOfOrigin: origin ? countryName(origin, "en") : undefined,
           }),
@@ -201,7 +215,7 @@ export default async function PartPage({ params }: Props) {
           {/* Photos */}
           <div className="md:sticky md:top-4 md:self-start">
             {images.length > 0 ? (
-              <PartGallery images={images} alt={part.name} thumbLabel={t("catalog.part.photo")} />
+              <PartGallery images={images} alt={heading} thumbLabel={t("catalog.part.photo")} />
             ) : (
               <figure className="relative">
                 <CatalogImage
@@ -226,10 +240,16 @@ export default async function PartPage({ params }: Props) {
               {t("catalog.part.eyebrow", { category: part.category?.name || part.categoryName || "—" })}
             </p>
             <h1 className="text-[1.5rem] leading-[1.1] font-extrabold md:leading-[1.08] text-re-ink [font-stretch:78%] sm:text-[2rem] md:mt-3 md:text-[1.875rem] lg:text-[2.375rem] bn:text-[1.375rem] bn:leading-[1.4] bn:font-bold bn:[font-stretch:100%] md:bn:text-[1.75rem]">
-              {part.name}
+              {heading}
             </h1>
 
-            {part.partNumber && (
+            {part.partNumber && isSizeList(part.partNumber) && (
+              <p className="mt-3 md:mt-5">
+                <span className="re-label block">{t("catalog.part.size")}</span>
+                <span className="re-mono text-[1.0625rem] break-words text-re-ink">{part.partNumber}</span>
+              </p>
+            )}
+            {part.partNumber && !isSizeList(part.partNumber) && (
               <div className="mt-3 md:mt-5">
                 <PartNumber value={part.partNumber} labelled size="lg" className="[&_.re-mono]:text-[1.25rem] sm:[&_.re-mono]:text-[1.625rem]" />
               </div>
@@ -328,6 +348,24 @@ export default async function PartPage({ params }: Props) {
                 {t("catalog.part.whatsapp")}
               </WhatsAppLink>
             </div>
+
+            {twins.length > 0 && (
+              <section aria-labelledby="same-number" className="mt-8 border-l-[3px] border-re-red pl-4">
+                <h2 id="same-number" className="text-lg">
+                  {t("catalog.part.sameNumber")}
+                </h2>
+                <p className="mt-1 text-[0.875rem] text-re-steel-600">{t("catalog.part.sameNumberBody")}</p>
+                <ul className="mt-2">
+                  {twins.slice(0, 6).map((p) => (
+                    <li key={p.slug}>
+                      <Link href={`/parts/${p.slug}`} className="inline-flex min-h-11 items-center text-re-blue hover:underline md:min-h-9">
+                        {uniqueHeading(p, pool)}
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            )}
 
             {/* Fits */}
             <section aria-labelledby="fits" className="mt-8">

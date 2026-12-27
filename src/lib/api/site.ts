@@ -152,7 +152,7 @@ export async function getBootstrap(locale: string): Promise<SiteBootstrap> {
         }),
         locale,
       ),
-      categories: mapList(boot.categories, mapCategory),
+      categories: mapList(boot.categories, (d) => mapCategory(d, locale)),
       machineBrands: mapList(boot.machine_brands, mapMachineBrand),
       partsBrands: mapList(boot.parts_brands, mapPartsBrand),
       live: true,
@@ -162,7 +162,7 @@ export async function getBootstrap(locale: string): Promise<SiteBootstrap> {
   // Fallback: existing endpoints in parallel.
   const [settings, categories, machineBrands, partsBrands] = await Promise.all([
     tryFetch<unknown>("/inventory/site-settings/", locale),
-    fetchList("/site/categories/", locale, mapCategory),
+    fetchList("/site/categories/", locale, (d) => mapCategory(d, locale)),
     fetchList("/site/machine-brands/", locale, mapMachineBrand),
     fetchList("/site/brands/", locale, mapPartsBrand),
   ]);
@@ -186,7 +186,7 @@ export async function getBootstrap(locale: string): Promise<SiteBootstrap> {
 export async function getCategories(locale: string): Promise<CategorySummary[]> {
   "use cache";
   cacheTag(TAGS.categories);
-  const list = await fetchList("/site/categories/", locale, mapCategory);
+  const list = await fetchList("/site/categories/", locale, (d) => mapCategory(d, locale));
   if (list) cacheLife("hours");
   else cacheLife("minutes");
   return list ?? [];
@@ -231,7 +231,7 @@ export async function getParts(
 ): Promise<PartSummary[]> {
   "use cache";
   cacheTag(TAGS.products);
-  const list = await fetchList("/site/products/", locale, mapPart, {
+  const list = await fetchList("/site/products/", locale, (d) => mapPart(d, locale), {
     category__slug: filters.category,
     brand__slug: filters.brand,
     machine_brands__slug: filters.machineBrand,
@@ -259,7 +259,7 @@ export async function getMachineModel(locale: string, slug: string): Promise<Mac
   cacheTag(TAGS.machineModels, TAGS.machines, TAGS.machineModel(slug), TAGS.products);
   cacheLife("hours");
   if (!usable(slug)) return null;
-  return fetchDetail(`/site/machine-models/${encodeURIComponent(slug)}/`, locale, mapMachineModelDetail);
+  return fetchDetail(`/site/machine-models/${encodeURIComponent(slug)}/`, locale, (d) => mapMachineModelDetail(d, locale));
 }
 
 export async function getCategory(locale: string, slug: string): Promise<CategoryDetail | null> {
@@ -267,7 +267,7 @@ export async function getCategory(locale: string, slug: string): Promise<Categor
   cacheTag(TAGS.categories, TAGS.category(slug));
   cacheLife("hours");
   if (!usable(slug)) return null;
-  const detail = await fetchDetail(`/site/categories/${encodeURIComponent(slug)}/`, locale, mapCategoryDetail);
+  const detail = await fetchDetail(`/site/categories/${encodeURIComponent(slug)}/`, locale, (d) => mapCategoryDetail(d, locale));
   if (!detail || detail.parent || !detail.parentId) return detail;
   // The detail payload carries only the parent's id — resolve its name/slug.
   const all = await getCategories(locale);
@@ -288,7 +288,7 @@ export async function getPart(locale: string, slug: string): Promise<PartDetail 
   cacheTag(TAGS.products, TAGS.product(slug));
   cacheLife("hours");
   if (!usable(slug)) return null;
-  return fetchDetail(`/site/products/${encodeURIComponent(slug)}/`, locale, mapPartDetail);
+  return fetchDetail(`/site/products/${encodeURIComponent(slug)}/`, locale, (d) => mapPartDetail(d, locale));
 }
 
 /**
@@ -300,7 +300,7 @@ export async function getPart(locale: string, slug: string): Promise<PartDetail 
  */
 export async function getAllParts(
   locale: string,
-  base: { category?: string; brand?: string; machineModel?: string; machineBrand?: string },
+  base: { category?: string; brand?: string; machineModel?: string; machineBrand?: string; search?: string },
 ): Promise<PartSummary[]> {
   "use cache";
   cacheTag(
@@ -313,12 +313,13 @@ export async function getAllParts(
   const list = await fetchList(
     "/site/products/",
     locale,
-    mapPart,
+    (d) => mapPart(d, locale),
     {
       category__slug: base.category,
       brand__slug: base.brand,
       machine_models__slug: base.machineModel,
       machine_brands__slug: base.machineBrand,
+      search: base.search,
       ordering: "name",
     },
     40,
@@ -373,7 +374,7 @@ export async function searchParts(locale: string, rawQuery: string): Promise<Sea
   const res = await tryFetch<Raw>("/site/search/", locale, { q: query, limit: 48 });
   if (res && typeof res === "object" && Array.isArray(res.results)) {
     cacheLife("minutes");
-    const all = mapList(res.results, mapPart);
+    const all = mapList(res.results, (d) => mapPart(d, locale));
     const exact = res.has_exact ? (all.find((p) => p.match === "exact") ?? all[0] ?? null) : null;
     return {
       query,
@@ -390,7 +391,7 @@ export async function searchParts(locale: string, rawQuery: string): Promise<Sea
   const fallback = await tryFetch<unknown>("/site/products/", locale, { search: query, page_size: 48 });
   if (fallback) cacheLife("minutes");
   else cacheLife("seconds");
-  const parts = fallback ? mapList(unwrapList(fallback as never), mapPart) : [];
+  const parts = fallback ? mapList(unwrapList(fallback as never), (d) => mapPart(d, locale)) : [];
   const key = normalizePartNumber(query);
   const exact =
     parts.find((p) => p.partNumber && normalizePartNumber(p.partNumber) === key) ?? null;

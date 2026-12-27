@@ -21,7 +21,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/brands">
   return catalogMetadata({
     locale,
     href: "/brands",
-    title: t("catalog.brands.title"),
+    title: t("catalog.brands.metaTitle"),
     description: t("catalog.brands.metaDescription", { brands: joinList(brands.map((b) => b.name), locale, 8) }),
     siteName: boot.settings.siteName || t("meta.siteName"),
   });

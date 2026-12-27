@@ -3,15 +3,18 @@ import { notFound } from "next/navigation";
 import { ArrowRight } from "lucide-react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { resolveLocale } from "@/i18n/params";
+import type { Locale } from "@/i18n/routing";
 import { Link } from "@/i18n/navigation";
-import { getBootstrap, getMachineBrand, getMachineModels } from "@/lib/api/site";
-import type { MachineModelSummary } from "@/lib/api/types";
+import { getAllParts, getBootstrap, getMachineBrand, getMachineModels } from "@/lib/api/site";
+import type { MachineModelSummary, PartSummary } from "@/lib/api/types";
 import { breadcrumbJsonLd, joinList, machineTypeLabel, machineTypeLabels, placeholder, PRERENDER, topParams, prerenderIndex } from "@/lib/catalog/page";
+import { indexable } from "@/lib/seo/indexable";
 import { catalogMetadata, localeUrl } from "@/lib/seo/metadata";
 import { itemList } from "@/lib/seo/jsonld";
 import { SheetHeader } from "@/components/catalog/SheetHeader";
 import { CatalogImage } from "@/components/catalog/CatalogImage";
 import { JsonLd } from "@/components/catalog/JsonLd";
+import { PartsTable } from "@/components/catalog/PartsTable";
 import { EmptyParts } from "@/components/catalog/EmptyParts";
 import { SectionHeader } from "@/components/ui/SectionHeader";
 
@@ -49,24 +52,41 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   return catalogMetadata({
     locale,
     href: `/machines/${brand.slug}`,
-    title: t("catalog.brand.title", { brand: brand.name }),
+    title: t("catalog.brand.metaTitle", { brand: brand.name }),
     seoTitle: brand.seoTitle,
     description:
       brand.seoDescription || t("catalog.brand.metaDescription", { brand: brand.name, types: types ? ` — ${types}` : "" }),
     image: brand.ogImage || brand.logo,
+    noindex: !indexable.machineBrand(brand.modelCount),
     siteName: boot.settings.siteName || t("meta.siteName"),
   });
 }
+
+/** Parts linked to the brand, plus those that name it ("Juki Flatlock Slide
+ *  Block") but aren't linked to a machine yet. */
+async function brandParts(locale: Locale, brand: { slug: string; name: string }): Promise<PartSummary[]> {
+  const [linked, named] = await Promise.all([
+    getAllParts(locale, { machineBrand: brand.slug }),
+    getAllParts(locale, { search: brand.name }),
+  ]);
+  const word = new RegExp(`\\b${brand.name.replace(/[^\p{L}\p{N} ]/gu, ".").split(" ")[0]}\\b`, "i");
+  const seen = new Set(linked.map((p) => p.slug));
+  return [...linked, ...named.filter((p) => !seen.has(p.slug) && word.test(p.name))];
+}
+
+/** Shown on the brand page; the rest is one search away. */
+const BRAND_PARTS = 12;
 
 const byCode = (a: MachineModelSummary, b: MachineModelSummary) => a.name.localeCompare(b.name, "en", { numeric: true, sensitivity: "base" });
 
 export default async function MachineBrandPage({ params }: Props) {
   const { locale, brand } = await load(params);
   setRequestLocale(locale);
-  const [t, models, boot] = await Promise.all([
+  const [t, models, boot, parts] = await Promise.all([
     getTranslations({ locale }),
     getMachineModels(locale, brand.slug),
     getBootstrap(locale),
+    brandParts(locale, brand),
   ]);
   const typeLabels = await machineTypeLabels(locale);
   const whatsapp = boot.settings.whatsappNumber || boot.settings.contactPhone;
@@ -85,7 +105,7 @@ export default async function MachineBrandPage({ params }: Props) {
     const ib = order.indexOf(b);
     return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
   });
-  const totalParts = models.reduce((n, m) => n + m.partsCount, 0);
+  const totalParts = parts.length;
 
   const crumbs = [
     { label: t("nav.home"), href: "/" },
@@ -154,10 +174,27 @@ export default async function MachineBrandPage({ params }: Props) {
           </nav>
         )}
 
+        {parts.length > 0 && (
+          <section aria-labelledby="brand-parts" className="mt-8 md:mt-10">
+            <SectionHeader
+              id="brand-parts"
+              index="01"
+              title={t("catalog.brand.partsHeading", { brand: brand.name })}
+              subtitle={t("catalog.brand.partsSub")}
+            />
+            <PartsTable parts={parts.slice(0, BRAND_PARTS)} caption={t("catalog.brand.partsHeading", { brand: brand.name })} className="mt-4" mobile="carousel" />
+            {parts.length > BRAND_PARTS && (
+              <Link href={{ pathname: "/search", query: { q: brand.name } }} className="mt-3 inline-flex min-h-11 items-center gap-1.5 font-semibold text-re-blue hover:underline">
+                {t("home.featuredAll")} <ArrowRight aria-hidden className="size-4" />
+              </Link>
+            )}
+          </section>
+        )}
+
         <section aria-labelledby="models" className="mt-8 md:mt-10">
           <SectionHeader
             id="models"
-            index="01"
+            index={parts.length ? "02" : "01"}
             title={t("catalog.brand.modelsHeading", { brand: brand.name })}
             subtitle={t("catalog.brand.modelsSub")}
           />

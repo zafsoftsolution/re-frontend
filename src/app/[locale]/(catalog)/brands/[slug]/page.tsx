@@ -7,8 +7,11 @@ import type { Locale } from "@/i18n/routing";
 import { getAllParts, getBootstrap, getMachineBrands, getMachineModels, getPartsBrand } from "@/lib/api/site";
 import type { PartsBrandDetail } from "@/lib/api/types";
 import { hasActiveFilters, parseListingParams, type SearchParamsRecord } from "@/lib/catalog/listing";
+import { partHeading } from "@/lib/catalog/display";
 import { breadcrumbJsonLd, placeholder, PRERENDER, topParams, prerenderIndex } from "@/lib/catalog/page";
-import { catalogMetadata } from "@/lib/seo/metadata";
+import { indexable } from "@/lib/seo/indexable";
+import { itemList } from "@/lib/seo/jsonld";
+import { catalogMetadata, localeUrl } from "@/lib/seo/metadata";
 import { SheetHeader } from "@/components/catalog/SheetHeader";
 import { JsonLd } from "@/components/catalog/JsonLd";
 import { CatalogImage } from "@/components/catalog/CatalogImage";
@@ -44,21 +47,25 @@ async function load(params: Props["params"]): Promise<{ locale: Locale; brand: P
 
 export async function generateMetadata({ params, searchParams }: Props): Promise<Metadata> {
   const { locale, brand } = await load(params);
-  const [t, boot, sp] = await Promise.all([getTranslations({ locale }), getBootstrap(locale), searchParams]);
+  const [t, boot, sp, parts] = await Promise.all([
+    getTranslations({ locale }),
+    getBootstrap(locale),
+    searchParams,
+    getAllParts(locale, { brand: brand.slug }),
+  ]);
   return catalogMetadata({
     locale,
     href: `/brands/${brand.slug}`,
-    title: brand.name,
+    title: t("catalog.partsBrand.metaTitle", { brand: brand.name }),
     seoTitle: brand.seoTitle,
     description:
       brand.seoDescription ||
-      brand.description ||
       t("catalog.partsBrand.metaDescription", {
         brand: brand.name,
         grade: brand.isOem ? t("catalog.partsBrand.genuine") : t("catalog.partsBrand.compatible"),
       }),
     image: brand.ogImage || brand.logo,
-    noindex: hasActiveFilters(parseListingParams(sp as SearchParamsRecord)) || Boolean(sp.page),
+    noindex: hasActiveFilters(parseListingParams(sp as SearchParamsRecord)) || Boolean(sp.page) || !indexable.partsBrand(brand.slug, parts.length),
     siteName: boot.settings.siteName || t("meta.siteName"),
   });
 }
@@ -104,7 +111,12 @@ export default async function PartsBrandPage({ params, searchParams }: Props) {
 
   return (
     <>
-      <JsonLd data={breadcrumbJsonLd(crumbs, locale, `/brands/${brand.slug}`)} />
+      <JsonLd
+        data={[
+          breadcrumbJsonLd(crumbs, locale, `/brands/${brand.slug}`),
+          ...(parts.length ? [itemList(parts.slice(0, 50).map((p) => ({ name: partHeading(p), url: localeUrl(`/parts/${p.slug}`, locale) })), brand.name)] : []),
+        ]}
+      />
       <SheetHeader
         crumbs={crumbs}
         eyebrow={

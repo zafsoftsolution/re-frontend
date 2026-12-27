@@ -20,6 +20,7 @@ import type {
   SiteSettings,
 } from "./types";
 import { toCountryCode, toQualityGrade } from "@/lib/origin";
+import { categoryName, cleanModelName, cleanPartName, cleanText, partsBrandName, usableSeoDescription, usableSeoTitle } from "@/lib/catalog/display";
 
 type Raw = Record<string, unknown>;
 
@@ -131,11 +132,11 @@ export function mapSettings(input: unknown): SiteSettings {
 /** Analytics ids end up in script URLs — accept only the documented shapes. */
 const tagId = (v: string, shape: RegExp) => (shape.test(v) ? v : "");
 
-export function mapCategory(d: unknown): CategorySummary | null {
+export function mapCategory(d: unknown, locale = "en"): CategorySummary | null {
   if (!isObj(d) || !str(d, "slug")) return null;
   return {
     id: str(d, "id"),
-    name: str(d, "name"),
+    name: categoryName(str(d, "slug"), str(d, "name"), locale),
     slug: str(d, "slug"),
     image: str(d, "image"),
     description: str(d, "description"),
@@ -145,7 +146,7 @@ export function mapCategory(d: unknown): CategorySummary | null {
     parentId: str(d, "parent"),
     children: arr(d.children)
       .filter(isObj)
-      .map((c) => ({ id: str(c, "id"), name: str(c, "name"), slug: str(c, "slug") }))
+      .map((c) => ({ id: str(c, "id"), name: categoryName(str(c, "slug"), str(c, "name"), locale), slug: str(c, "slug") }))
       .filter((c) => c.slug),
   };
 }
@@ -174,7 +175,7 @@ export function mapMachineModel(d: unknown): MachineModelSummary | null {
   if (!isObj(d) || !str(d, "slug")) return null;
   return {
     id: str(d, "id"),
-    name: str(d, "name"),
+    name: cleanModelName(str(d, "name"), str(d, "machine_brand_name", "brand_name") || (isObj(d.brand) ? str(d.brand, "name") : "")),
     slug: str(d, "slug"),
     brandSlug: str(d, "machine_brand_slug", "brand_slug"),
     brandName: str(d, "machine_brand_name", "brand_name"),
@@ -188,7 +189,7 @@ export function mapPartsBrand(d: unknown): PartsBrandSummary | null {
   if (!isObj(d) || !str(d, "slug")) return null;
   return {
     id: str(d, "id"),
-    name: str(d, "name"),
+    name: partsBrandName(str(d, "name")),
     slug: str(d, "slug"),
     logo: str(d, "logo"),
     isOem: bool(d.is_oem),
@@ -211,7 +212,7 @@ export function mapAvailability(d: Raw): Availability {
   return num(d.available_qty ?? d.total_stock) > 0 ? "in_stock" : "out_of_stock";
 }
 
-export function mapPart(d: unknown): PartSummary | null {
+export function mapPart(d: unknown, locale = "en"): PartSummary | null {
   if (!isObj(d) || !str(d, "slug")) return null;
   const category = isObj(d.category) ? d.category : undefined;
   const brand = isObj(d.brand) ? d.brand : undefined;
@@ -221,13 +222,17 @@ export function mapPart(d: unknown): PartSummary | null {
   return {
     id: str(d, "id"),
     slug: str(d, "slug"),
-    name: str(d, "name"),
+    name: cleanPartName(str(d, "name"), str(d, "part_number")),
     sku: str(d, "sku"),
     partNumber: str(d, "part_number"),
     categorySlug: category ? str(category, "slug") : str(d, "category"),
-    categoryName: category ? str(category, "name") : str(d, "category_name"),
+    categoryName: categoryName(
+      category ? str(category, "slug") : str(d, "category"),
+      category ? str(category, "name") : str(d, "category_name"),
+      locale,
+    ),
     brandSlug: brand ? str(brand, "slug") : str(d, "brand"),
-    brandName: brand ? str(brand, "name") : str(d, "brand_name"),
+    brandName: partsBrandName(brand ? str(brand, "name") : str(d, "brand_name")),
     brandIsOem:
       typeof (brand?.is_oem ?? d.brand_is_oem) === "boolean" ? Boolean(brand?.is_oem ?? d.brand_is_oem) : null,
     originCountry: toCountryCode(d.origin_country),
@@ -257,19 +262,25 @@ export function mapPart(d: unknown): PartSummary | null {
 
 // ─── Detail payloads ─────────────────────────────────────────────────────────
 
-function seo(d: Raw): SeoFields {
+const BANGLA = /[\u0980-\u09FF]/;
+
+function seo(d: Raw, locale = "en"): SeoFields {
+  // The backend falls back to English text; a Bangla page is better off with
+  // the generated Bangla title than with a copy of the English one.
+  const own = (v: string) => (locale === "bn" && !BANGLA.test(v) ? "" : v);
   return {
-    seoTitle: str(d, "seo_title"),
-    seoDescription: str(d, "seo_description"),
+    // Keyword-stuffed / all-caps SEO fields lose to the generated ones.
+    seoTitle: own(usableSeoTitle(str(d, "seo_title"))),
+    seoDescription: own(usableSeoDescription(str(d, "seo_description"))),
     ogImage: str(d, "og_image"),
   };
 }
 
-export function mapCategoryDetail(d: unknown): CategoryDetail | null {
-  const base = mapCategory(d);
+export function mapCategoryDetail(d: unknown, locale = "en"): CategoryDetail | null {
+  const base = mapCategory(d, locale);
   if (!base || !isObj(d)) return null;
-  const parent = isObj(d.parent) && str(d.parent, "slug") ? { slug: str(d.parent, "slug"), name: str(d.parent, "name") } : null;
-  return { ...base, ...seo(d), bannerImage: str(d, "banner_image"), parent };
+  const parent = isObj(d.parent) && str(d.parent, "slug") ? { slug: str(d.parent, "slug"), name: categoryName(str(d.parent, "slug"), str(d.parent, "name"), locale) } : null;
+  return { ...base, ...seo(d, locale), bannerImage: str(d, "banner_image"), parent };
 }
 
 export function mapMachineBrandDetail(d: unknown): MachineBrandDetail | null {
@@ -278,13 +289,13 @@ export function mapMachineBrandDetail(d: unknown): MachineBrandDetail | null {
   return { ...base, ...seo(d), description: str(d, "description") };
 }
 
-export function mapMachineModelDetail(d: unknown): MachineModelDetail | null {
+export function mapMachineModelDetail(d: unknown, locale = "en"): MachineModelDetail | null {
   const base = mapMachineModel(d);
   if (!base || !isObj(d)) return null;
   const b = isObj(d.brand) ? d.brand : {};
   return {
     ...base,
-    ...seo(d),
+    ...seo(d, locale),
     brandSlug: base.brandSlug || str(b, "slug"),
     brandName: base.brandName || str(b, "name"),
     description: str(d, "description"),
@@ -297,7 +308,7 @@ export function mapMachineModelDetail(d: unknown): MachineModelDetail | null {
     },
     categories: arr(d.categories)
       .filter(isObj)
-      .map((c) => ({ slug: str(c, "slug"), name: str(c, "name"), count: num(c.count) }))
+      .map((c) => ({ slug: str(c, "slug"), name: categoryName(str(c, "slug"), str(c, "name"), locale), count: num(c.count) }))
       .filter((c) => c.slug && c.count > 0),
   };
 }
@@ -312,6 +323,12 @@ export function mapPartsBrandDetail(d: unknown): PartsBrandDetail | null {
     machineBrandSlugs: arr(d.machine_brand_slugs).filter((x): x is string => typeof x === "string"),
   };
 }
+
+/** Descriptions keep their line breaks. */
+const cleanLines = (v: string) => v.split("\n").map(cleanText).join("\n");
+
+/** A slug typed as the summary ("gms-cutting-pad") says nothing — drop it. */
+const cleanShort = (v: string) => (/^[a-z0-9]+(?:[-_ ][a-z0-9]+)*$/.test(v) && v.includes("-") ? "" : cleanText(v));
 
 /** `specifications` may be a dict ({"Size": "#14"}) or a list of
  *  {label|name|key, value} rows. Values are stringified; empties dropped. */
@@ -331,8 +348,8 @@ export function mapSpecifications(v: unknown): [string, string][] {
   return out;
 }
 
-export function mapPartDetail(d: unknown): PartDetail | null {
-  const base = mapPart(d);
+export function mapPartDetail(d: unknown, locale = "en"): PartDetail | null {
+  const base = mapPart(d, locale);
   if (!base || !isObj(d)) return null;
   const category = isObj(d.category) ? d.category : null;
   const brand = isObj(d.brand) ? d.brand : null;
@@ -348,21 +365,21 @@ export function mapPartDetail(d: unknown): PartDetail | null {
   const machineModels = mapList(d.machine_models, mapMachineModel);
   return {
     ...base,
-    ...seo(d),
+    ...seo(d, locale),
     fitsCount: machineModels.length || base.fitsCount,
     machineModelSlugs: machineModels.map((m) => m.slug),
     images,
-    description: str(d, "description"),
-    shortDescription: str(d, "short_description"),
+    description: cleanLines(str(d, "description")),
+    shortDescription: cleanShort(str(d, "short_description")),
     specifications: mapSpecifications(d.specifications),
     features: arr(d.features).filter((x): x is string => typeof x === "string" && x.trim() !== ""),
     category: category
-      ? { slug: str(category, "slug"), name: str(category, "name"), parentSlug: isObj(category.parent) ? str(category.parent, "slug") : "" }
+      ? { slug: str(category, "slug"), name: base.categoryName, parentSlug: isObj(category.parent) ? str(category.parent, "slug") : "" }
       : null,
     brand: brand
       ? {
           slug: str(brand, "slug"),
-          name: str(brand, "name"),
+          name: base.brandName,
           isOem: bool(brand.is_oem),
           description: str(brand, "description"),
           logo: str(brand, "logo"),
@@ -379,6 +396,6 @@ export function mapPartDetail(d: unknown): PartDetail | null {
 /** Map a list, dropping entries the mapper rejects. */
 export function mapList<T>(items: unknown, mapper: (d: unknown) => T | null): T[] {
   return arr(items)
-    .map(mapper)
+    .map((d) => mapper(d)) // not .map(mapper): mappers take an optional locale
     .filter((x): x is T => x !== null);
 }

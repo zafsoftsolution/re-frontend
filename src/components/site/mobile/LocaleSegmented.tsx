@@ -3,7 +3,11 @@
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Link, usePathname } from "@/i18n/navigation";
+// Plain next/link: next-intl's Link forces a prefix when switching locale
+// ("/en/parts/…"), which 307-redirects to the real English URL on every page.
+import Link from "next/link";
+import { usePathname } from "@/i18n/navigation";
+import { switchHref } from "@/i18n/switch-href";
 import { routing } from "@/i18n/routing";
 import { cn } from "@/lib/utils";
 
@@ -57,7 +61,7 @@ function Segments({ className, tone = "light", label, query }: Props & { query: 
             {t(l)}
           </span>
         ) : (
-          <Link key={l} href={{ pathname, query }} locale={l} hrefLang={l} lang={l} className={cls}>
+          <Link key={l} href={switchHref(pathname, query, l)} prefetch={false} hrefLang={l} lang={l} className={cls}>
             {t(l)}
           </Link>
         );

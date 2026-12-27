@@ -1,8 +1,8 @@
 {
   "meta": {
     "siteName": "Rakib Enterprise",
-    "title": "Rakib Enterprise — Spare parts & devices for industrial sewing machines, Dhaka",
-    "description": "Genuine and compatible spare parts and devices for industrial garment sewing machines — needles, hooks, loopers, feed dogs, presser feet, servo motors, control boxes, trimmers and LED lights for Juki, Brother, Pegasus, Jack, Siruba, Yamato and Kansai Special. Search by part number, order on WhatsApp.",
+    "title": "Industrial Sewing Machine Parts Bangladesh | Rakib Enterprise",
+    "description": "Genuine and compatible industrial sewing machine spare parts in Bangladesh: Juki, Yamato, Pegasus, Brother, Jack. Search by part number and ask for a quote.",
     "tagline": "Spare parts & devices for garment machines",
     "taglineShort": "Machine parts & devices"
   },
@@ -159,8 +159,10 @@
     "askWhatsapp": "Ask about this part"
   },
   "home": {
-    "eyebrow": "Spare parts & devices for industrial sewing machines · Dhaka",
-    "title": "Type the part number. Keep the line running.",
+      "supply": {"heading": "What we supply, and to whom", "sub": "Spare parts and devices only — we don't sell machines.", "partsTitle": "Spare parts and devices", "partsBody": "Needle plates, loopers, needle guards, gauge sets, knives, timing belts, folders and other wear parts for overlock, flatlock, lockstitch and special machines, plus devices that fit on them.", "buyersTitle": "Factories, mechanics and resellers", "buyersBody": "Garment factory maintenance and purchase teams, sewing machine mechanics, and spare parts shops and wholesalers across Bangladesh.", "buyTitle": "One piece or a bulk list", "buyBody": "Search by part number or machine model, collect parts and quantities on one list, or upload your own Excel sheet or photo. We reply with a formal quotation.", "partsLink": "All part types", "buyersLink": "Delivery across Bangladesh", "buyLink": "Request a bulk quote"},
+      "tagline": "Type the part number. Keep the line running.",
+    "eyebrow": "Importer & supplier · Mirpur-1, Dhaka",
+    "title": "Industrial Sewing Machine Spare Parts in Bangladesh",
     "lead": "Needles, hooks, loopers, feed dogs and presser feet — plus servo motors, control boxes, trimmers and LED lights — for Juki, Brother, Pegasus, Jack, Siruba, Yamato and Kansai Special, listed under their OEM part numbers.",
     "searchPlaceholder": "Part number, e.g. B1830-227-000",
     "searchNote": "Spaces, dashes and old numbers are matched too.",
@@ -265,8 +267,8 @@
     }
   },
   "about": {
-    "metaTitle": "About us",
-    "metaDescription": "Rakib Enterprise, Mirpur-1, Dhaka — 35+ years in the garment-machine parts trade. Importer and supplier of spare parts and devices for industrial sewing machines, with VAT invoices (BIN 002328131-0401).",
+    "metaTitle": "About us: sewing machine parts importer in Dhaka",
+    "metaDescription": "Importer and supplier of industrial sewing machine spare parts and devices in Mirpur-1, Dhaka. 35+ years in the trade, VAT registered, trade licensed by DNCC.",
     "eyebrow": "About Rakib Enterprise",
     "title": "Spare parts and devices for the machines that keep garment lines running.",
     "lead": "From Mirpur-1, Dhaka, we import and supply spare parts and devices for industrial sewing machines — not the machines themselves — to garment factories, maintenance teams, mechanics and resellers.",
@@ -549,6 +551,7 @@
       "other": "Other"
     },
     "machines": {
+      "metaTitle": "Sewing Machine Parts by Brand & Model in Bangladesh",
       "title": "Find parts by model number",
       "eyebrow": "Parts finder",
       "lead": "Pick the brand on your machine's nameplate, then the model number. Every part and device listed for a model number fits it — with the OEM part number to check against your old part. We supply parts and devices, not machines.",
@@ -574,6 +577,9 @@
       "crumb": "Find by model no."
     },
     "brand": {
+      "partsSub": "Listed with part number and stock. Not here? Send the number or a photo.",
+      "partsHeading": "{brand} parts in our catalogue",
+      "metaTitle": "{brand} Sewing Machine Spare Parts in Bangladesh",
       "title": "{brand} spare parts",
       "eyebrow": "Parts for · {brand}",
       "lead": "Spare parts and devices for {count, plural, one {# {brand} model} other {# {brand} models}}, grouped by machine type. Pick your model to see every compatible part.",
@@ -590,6 +596,7 @@
       "about": "About {brand}"
     },
     "model": {
+      "metaTitle": "{brand} {model} Spare Parts in Bangladesh",
       "title": "Parts for {brand} {model}",
       "eyebrow": "Parts for · {brand} · {type}",
       "lead": "{count, plural, =0 {Parts for the {brand} {model} are supplied on request.} one {# part listed for the {brand} {model}.} other {# parts listed for the {brand} {model}.}} Check the part number against your old part, then add it to your quote list.",
@@ -618,6 +625,12 @@
       "otherTypes": "Other part types for the {model}"
     },
     "part": {
+      "metaTitle": "{heading}",
+      "sameNumberBody": "Same part number, but a different size, maker or use. Compare before you order.",
+      "sameNumber": "Other listings with this number",
+      "size": "Size",
+      "metaFits": " for {models}",
+      "metaDescription": "{heading}{fits}. Check stock and ask for a quote by part number. Rakib Enterprise, Mirpur-1, Dhaka, with delivery across Bangladesh.",
       "eyebrow": "Part · {category}",
       "partsBrand": "Parts brand",
       "category": "Part type",
@@ -655,6 +668,7 @@
       "brandOem": "OEM part, made for the machine maker."
     },
     "categories": {
+      "metaTitle": "Sewing Machine Spare Parts by Type in Bangladesh",
       "title": "Parts & devices",
       "eyebrow": "Catalogue",
       "lead": "Every spare part and device we stock for industrial sewing machines. Filter by brand and model number inside each one.",
@@ -670,14 +684,17 @@
       "devicesSub": "Motors, control boxes, trimmers, lights and attachments that fit on your machine."
     },
     "category": {
+      "metaTitleShort": "{category} in Bangladesh",
+      "metaTitle": "{category} for Industrial Sewing Machines in Bangladesh",
       "eyebrow": "Part type",
-      "lead": "{count, plural, =0 {{category} for industrial sewing machines, supplied on request.} one {# part in {category}.} other {# parts in {category}.}} Filter by model number to see only what fits yours.",
-      "metaDescription": "{category} for industrial sewing machines — {brands}. Genuine and compatible, part numbers, stock and quick quotes from Dhaka.",
+      "lead": "{count, plural, =0 {Nothing is listed here yet. Send us a part number or a photo and we will check.} one {# part in {category}.} other {# parts in {category}.}} Filter by model number to see only what fits yours.",
+      "metaDescription": "{category} for industrial sewing machines in Bangladesh: {count, plural, one {# part listed} other {# parts listed}} with part numbers and stock. Get a quote from Rakib Enterprise, Mirpur-1, Dhaka.", "metaDescriptionShort": "{category} in Bangladesh: {count, plural, one {# part listed} other {# parts listed}} with part numbers and stock. Get a quote from Rakib Enterprise, Mirpur-1, Dhaka.", "metaDescriptionEmpty": "{category}: nothing is listed yet. Send Rakib Enterprise in Mirpur-1, Dhaka a part number or a photo and we will check it for you.",
       "parent": "In",
       "children": "Sub-types",
       "context": "{category}"
     },
     "brands": {
+      "metaTitle": "Sewing Machine Parts Brands in Bangladesh",
       "title": "Parts brands",
       "eyebrow": "Who makes the part",
       "lead": "Genuine parts come from the machine maker. Compatible parts are made by specialist manufacturers to the same specification — usually faster to get and cheaper.",
@@ -690,6 +707,7 @@
       "empty": "No parts brands are listed yet."
     },
     "partsBrand": {
+      "metaTitle": "{brand} Sewing Machine Parts in Bangladesh",
       "eyebrow": "Parts brand",
       "lead": "{count, plural, =0 {{brand} parts are supplied on request.} one {# {brand} part listed.} other {# {brand} parts listed.}} Filter by model number to see what fits yours.",
       "metaDescription": "{brand} sewing machine spare parts in Dhaka — {grade}. Part numbers, stock and quick quotes.",
@@ -871,9 +889,10 @@
   },
   "contact": {
     "title": "Contact",
-    "metaDescription": "Phone, WhatsApp, email, opening hours and both addresses of Rakib Enterprise in Mirpur-1, Dhaka — spare parts and devices for industrial sewing machines.",
+    "metaTitle": "Contact: phone, WhatsApp & shop address in Mirpur-1, Dhaka",
+    "metaDescription": "Call, WhatsApp or visit our sewing machine spare parts sales centre in Mirpur-1, Dhaka. Phone numbers, address, map and opening hours (Friday closed).",
     "eyebrow": "Contact",
-    "heading": "Talk to the parts desk",
+    "heading": "Talk to the parts desk in Mirpur-1, Dhaka",
     "lead": "The quickest way is WhatsApp with a part number or a photo. For a list of parts, send a quote request.",
     "phoneNote": "Best for urgent, line-down requests.",
     "whatsappNote": "Send part numbers, photos or your Excel list.",
@@ -957,10 +976,25 @@
   },
   "delivery": {
     "title": "Delivery & payment",
-    "metaDescription": "Where Rakib Enterprise delivers spare parts and devices for sewing machines in Bangladesh, how payment works (cash on delivery, bank transfer) and VAT invoices with BIN.",
+    "metaTitle": "Sewing machine spare parts delivery in Dhaka & Bangladesh",
+    "metaDescription": "Sewing machine spare parts delivered from Dhaka across Bangladesh, or collected in Mirpur-1. Delivery areas, how a quotation works, payment and VAT invoices.",
     "eyebrow": "Delivery",
-    "heading": "Delivery, payment and VAT invoices",
-    "lead": "We deliver spare parts across Bangladesh, from Dhaka. Timing depends on stock and where you are — we confirm it with every quotation and order.",
+    "heading": "Sewing machine spare parts delivery in Dhaka and across Bangladesh",
+    "lead": "We send spare parts and devices for industrial sewing machines from Dhaka to factories, mechanics and resellers across Bangladesh, or you can collect them from our sales centre in Mirpur-1. Timing depends on stock and where you are — we confirm it with every quotation and order.",
+    "how": {
+      "title": "How quotation and delivery work",
+      "steps": [
+        "**Send your list with your delivery area.** Use the [quote request form](/rfq), or send part numbers or photos on WhatsApp.",
+        "**Get a quotation.** It states the price, availability, expected delivery time and the delivery charge, if there is one.",
+        "**Confirm it.** We then arrange payment and delivery with you. Nothing is ordered before you confirm.",
+        "**Check the parcel when it arrives.** Compare part numbers and quantities with the invoice, and tell us quickly if anything is wrong — see the [shipping policy](/policies/shipping)."
+      ],
+      "guideLink": "How to prepare a bulk parts list"
+    },
+    "pickup": {
+      "title": "Collect from our sales centre in Mirpur-1",
+      "body": "You can walk in during opening hours, bring the old part with you and collect your order yourself. Call or WhatsApp before you travel, so we can check that the part is in stock."
+    },
     "areas": {
       "title": "Delivery areas",
       "lead": "Typical arrangements. Ask us for the exact timing for your parts and location.",
@@ -979,7 +1013,7 @@
           "timing": "Confirmed with your order — ask us"
         },
         {
-          "area": "Chattogram, Cumilla and other divisional cities",
+          "area": "Chattogram, Cumilla and other cities",
           "how": "Courier service",
           "timing": "Depends on the courier and route — ask us"
         },
@@ -989,7 +1023,8 @@
           "timing": "Ask us for your district"
         }
       ],
-      "note": "Parts that are not in stock in Dhaka need extra time to source; the quotation says so for each line."
+      "note": "Parts that are not in stock in Dhaka need extra time to source; the quotation says so for each line.",
+      "formAreas": "Areas you can choose in the quote form: {areas}. For anywhere else, type your district."
     },
     "waText": "Hello, how soon can you deliver to my area?",
     "askWhatsapp": "Ask about delivery to your area",
@@ -1217,10 +1252,11 @@
   },
   "guides": {
     "title": "Guides",
-    "metaDescription": "Practical guides for maintenance teams: reading sewing machine part numbers, genuine vs compatible parts, needle systems and sizes.",
+    "metaTitle": "Sewing machine parts guides for garment factories",
+    "metaDescription": "Practical guides for factory maintenance and purchase teams: part numbers, needle sizes, timing belts, genuine vs compatible parts and bulk quotations.",
     "eyebrow": "Knowledge",
-    "heading": "Guides for maintenance teams",
-    "lead": "Short, practical notes that help you order the right spare part the first time.",
+    "heading": "Sewing machine parts guides for maintenance and purchase teams",
+    "lead": "Short, practical notes that help you identify, buy and order the right spare part the first time.",
     "read": "Read",
     "updated": "Updated",
     "toc": "On this page",
@@ -1236,5 +1272,8 @@
       "invalid_lines": "Line {lines} could not be read. Each line needs a part number or a description, and a quantity of 1 or more. Nothing was sent — fix the line and try again.",
       "too_large": "The upload is too large. Attach at most 5 files of up to 10 MB each, or send the list on WhatsApp."
     }
+  },
+  "supplier": {
+    "footerCta": "Become a Supplier Partner"
   }
 }

@@ -17,6 +17,7 @@ import { buttonClass } from "@/components/ui/button-styles";
 import { WhatsAppIcon } from "@/components/icons/brand";
 import { QuotePartNumberLink } from "@/components/rfq/QuotePartNumberLink";
 import { PartRow, partMaker } from "@/components/catalog/PartCard";
+import { SearchTracker } from "./SearchTracker";
 
 /**
  * Search results, rendered on the server in the page response (no Suspense
@@ -72,6 +73,7 @@ export async function SearchResultsView({ locale, query }: { locale: Locale; que
 
   return (
     <div className="mt-6 space-y-8 md:mt-8 md:space-y-10">
+      {res.live && <SearchTracker query={q} results={total} />}
       <p className="flex flex-wrap items-baseline justify-between gap-2 border-b border-re-steel-200 pb-3">
         <span className="text-lg font-semibold">{t("search.resultsFor", { query: q })}</span>
         <span className="re-mono text-sm text-re-steel-600">{t("search.count", { count: total })}</span>

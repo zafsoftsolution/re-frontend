@@ -42,7 +42,7 @@ type Raw = Record<string, unknown>;
 const BANGLA = /[ঀ-৿]/;
 
 /** Public top-level sections (mirrors src/proxy.ts) — CTA hrefs elsewhere would 404. */
-const SECTIONS = new Set(["", "machines", "parts", "categories", "brands", "search", "rfq", "about", "contact", "delivery", "guides", "policies"]);
+const SECTIONS = new Set(["", "machines", "parts", "categories", "brands", "search", "rfq", "about", "contact", "delivery", "guides", "policies", "supplier-partnership"]);
 
 export function safeHref(href: unknown): string | null {
   if (typeof href !== "string") return null;
@@ -104,7 +104,7 @@ export async function getHomeContent(locale: string): Promise<HomeContent> {
   const featuredCopy = copyOf(featured, locale);
   // Only parts the admin picked; with none picked the backend falls back to
   // "is_featured" (max 4) — the page's own reader does that better.
-  const picked = featured && ids(featured.featured_product_ids).length > 0 ? mapList(data.featured_edit_products, mapPart) : [];
+  const picked = featured && ids(featured.featured_product_ids).length > 0 ? mapList(data.featured_edit_products, (d) => mapPart(d, locale)) : [];
 
   return {
     hero: copyOf(first(blocks.heroes ?? blocks.hero), locale),

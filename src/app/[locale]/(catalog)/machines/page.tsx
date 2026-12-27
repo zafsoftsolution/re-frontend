@@ -24,7 +24,7 @@ export async function generateMetadata({ params }: PageProps<"/[locale]/machines
   return catalogMetadata({
     locale,
     href: "/machines",
-    title: t("catalog.machines.title"),
+    title: t("catalog.machines.metaTitle"),
     description: t("catalog.machines.metaDescription", {
       brands: joinList([...brands].sort((a, b) => b.modelCount - a.modelCount).map((b) => b.name), locale, 8),
     }),

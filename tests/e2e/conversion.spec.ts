@@ -52,9 +52,9 @@ test.describe("RFQ", () => {
     await expect(page.getByText(/valid Bangladesh phone/i).first()).toBeVisible();
 
     await page.getByLabel(/mobile number/i).fill("+880 1711-555666");
-    await page.getByLabel(/company/i).fill("E2E Knit Ltd");
+    await page.getByRole("textbox", { name: /company/i }).fill("E2E Knit Ltd");
     await page.getByLabel(/^BIN/i).fill("000123456-0101");
-    await page.locator("select").first().selectOption("Gazipur");
+    await page.getByRole("combobox", { name: /delivery area/i }).selectOption("Gazipur");
     await shot(page, "rfq-filled-1440");
     await page.getByRole("button", { name: /send quote request/i }).click();
 
@@ -206,4 +206,18 @@ test.describe("content", () => {
     await page.goto("/delivery");
     await shot(page, "delivery-390");
   });
+});
+
+test("pasting a spreadsheet into the quote form keeps the real quantities", async ({ page }) => {
+  await page.goto("/rfq", { waitUntil: "networkidle" });
+  const first = page.locator('input[name="line_pn"]').first();
+  await first.focus();
+  await first.evaluate((el) => {
+    const data = new DataTransfer();
+    data.setData("text/plain", "Part No\tDescription\tQty\tModel\n2150105\tConnecting rod\t20 pcs\t39500\nB1109-552-H00\tHook\t1,000\tDDL-8700");
+    el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: data, bubbles: true, cancelable: true }));
+  });
+  await expect(page.locator('input[name="line_pn"]')).toHaveCount(2);
+  expect(await page.locator('input[name="line_qty"]').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(["20", "1000"]);
+  expect(await page.locator('input[name="line_model"]').evaluateAll((els) => els.map((e) => (e as HTMLInputElement).value))).toEqual(["39500", "DDL-8700"]);
 });

@@ -55,7 +55,7 @@ export function DataTable<T>({
   return (
     <div className={className}>
       {/* Desktop — overflow-x-auto is a safety net: the page itself never scrolls sideways. */}
-      <div className="hidden overflow-x-auto md:block">
+      <div className="relative hidden overflow-x-auto md:block">
         <table className="w-full border-collapse text-left text-[0.9375rem]">
           {caption && <caption className="sr-only">{caption}</caption>}
           <thead>

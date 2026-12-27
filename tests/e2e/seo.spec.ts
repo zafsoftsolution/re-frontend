@@ -102,7 +102,7 @@ test.describe("metadata + JSON-LD", () => {
     expect(site.potentialAction.target.urlTemplate).toContain("/search?q={search_term_string}");
     expect(html).toMatch(/<html[^>]*lang="en"/);
     expect(html).toContain('<link rel="canonical" href="https://rakibenterprise-bd.com"');
-    expect(html).toMatch(/hrefLang="bn" href="https:\/\/rakibenterprise-bd\.com\/bn"/);
+    expect(html).toMatch(/hrefLang="bn-BD" href="https:\/\/rakibenterprise-bd\.com\/bn"/);
     expect(html).toMatch(/hrefLang="x-default"/);
   });
 

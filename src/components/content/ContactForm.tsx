@@ -9,6 +9,7 @@ import { CONTACT_TOPICS, contactSchema, type ContactInput, type ContactValues } 
 import { inputClass } from "@/components/ui/Input";
 import { buttonClass } from "@/components/ui/button-styles";
 import { describedBy, FormField, selectClass, textareaClass } from "@/components/rfq/FormField";
+import { trackLead } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import { PhoneInput } from "@/components/ui/PhoneInput";
 
@@ -41,6 +42,7 @@ export function ContactForm() {
       const r = await fetch("/api/contact", { method: "POST", body: fd, headers: { Accept: "application/json" } });
       const d = (await r.json().catch(() => ({}))) as { ok?: boolean; code?: string };
       if (r.ok && d.ok) {
+        trackLead("contact");
         reset();
         setState("sent");
         return;
@@ -79,18 +81,21 @@ export function ContactForm() {
           <Controller
             control={control}
             name="phone"
+            // PhoneInput takes no ref: hand the form its number box, so a wrong number gets focus.
             render={({ field }) => (
-              <PhoneInput
-                id={`${uid}-phone`}
-                name={field.name}
-                value={field.value}
-                onChange={field.onChange}
-                onBlur={field.onBlur}
-                required
-                invalid={Boolean(errors.phone)}
-                aria-describedby={describedBy(`${uid}-phone`, err("phone"))}
-                inputClassName={cn(inputClass, "re-mono")}
-              />
+              <div ref={(el) => field.ref(el && { focus: () => el.querySelector("input")?.focus() })}>
+                <PhoneInput
+                  id={`${uid}-phone`}
+                  name={field.name}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  required
+                  invalid={Boolean(errors.phone)}
+                  aria-describedby={describedBy(`${uid}-phone`, err("phone"))}
+                  inputClassName={cn(inputClass, "re-mono")}
+                />
+              </div>
             )}
           />
         </FormField>

@@ -5,6 +5,7 @@ import { Check, ListPlus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useQuoteList, quoteItemKey } from "@/lib/stores/quote-list";
 import { announce } from "@/lib/announce";
+import { track } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import { buttonClass, type ButtonSize } from "./button-styles";
 
@@ -66,6 +67,7 @@ export function AddToQuoteButton({
       title={iconOnly ? label : undefined}
       onClick={() => {
         add({ productSlug, partNumber, name, qty });
+        track("add_to_quote", { product_slug: productSlug, part_number: partNumber, item_count: qty });
         setJustAdded(true);
         announce(which ? `${t("addedToQuote")}: ${which}` : t("addedToQuote"));
         setTimeout(() => setJustAdded(false), 1600);

@@ -88,9 +88,11 @@ describe("child sitemaps", () => {
     for (const loc of locs(xml)) expect(loc).toMatch(/^https:\/\/rakibenterprise-bd\.com\//);
     for (const e of entries) {
       const langs = e.alternates!.languages! as Record<string, string>;
-      expect(Object.keys(langs)).toEqual(["en", "bn", "x-default"]);
-      expect(langs["x-default"]).toBe(langs.en);
-      expect([langs.en, langs.bn]).toContain(e.url);
+      const supplier = e.url.includes("/supplier-partnership");
+      const [en, other] = supplier ? ["en", "zh-Hans"] : ["en-BD", "bn-BD"];
+      expect(Object.keys(langs)).toEqual([en, other, "x-default"]);
+      expect(langs["x-default"]).toBe(langs[en]);
+      expect([langs[en], langs[other]]).toContain(e.url);
     }
   });
 
@@ -119,13 +121,33 @@ describe("child sitemaps", () => {
 
   it("static pages: indexable routes only - no search, rfq/sent, cart, checkout, account, admin or query URLs", () => {
     const all = locs(render("pages"));
-    expect(all).toHaveLength(STATIC_PAGES.length * 2);
+    expect(all).toHaveLength(STATIC_PAGES.length * 2 + 2); // + supplier page (en, zh)
+    expect(all).toContain(`${SITE}/zh-cn/supplier-partnership`);
+    expect(all).not.toContain(`${SITE}/bn/supplier-partnership`);
     expect(all).toContain(`${SITE}/`);
     expect(all).toContain(`${SITE}/bn`);
     expect(all).toContain(`${SITE}/rfq`);
     for (const u of all) {
       expect(u).not.toMatch(/\/(search|cart|checkout|account|admin|login)(\/|$)|\/rfq\/sent|\?/);
     }
+  });
+
+  it("leaves out catalogue pages without parts, and lists them again once stocked", () => {
+    const empty = parseSitemapFeed({
+      ...RAW,
+      machine_models: [{ slug: "juki-ddl-8700", brand_slug: "juki", updated_at: null, parts_count: 0 }],
+      categories: [
+        { slug: "needles", parent_slug: null, updated_at: null, product_count: 0 },
+        { slug: "motors", parent_slug: null, updated_at: null, product_count: 0 },
+        { slug: "servo", parent_slug: "motors", updated_at: null, product_count: 2 },
+      ],
+      brands: [{ slug: "organ", updated_at: null, product_count: 0, is_oem: false }],
+    })!;
+    const urls = (id: string) => sitemapEntries(id, empty, ctx)!.map((e) => e.url.replace(SITE, "")).filter((u) => !u.startsWith("/bn"));
+    expect(urls("machine-models")).toEqual([]);
+    expect(urls("brands")).toEqual([]);
+    expect(urls("categories")).toEqual(["/categories/motors", "/categories/servo"]);
+    expect(urls("machine-brands")).toEqual(["/machines/juki"]);
   });
 
   it("guides come from src/content with their updated date", () => {

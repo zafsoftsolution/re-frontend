@@ -3,7 +3,11 @@
 import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { useLocale, useTranslations } from "next-intl";
-import { Link, usePathname } from "@/i18n/navigation";
+// Plain next/link: next-intl's Link forces a prefix when switching locale
+// ("/en/parts/…"), which 307-redirects to the real English URL on every page.
+import Link from "next/link";
+import { usePathname } from "@/i18n/navigation";
+import { switchHref } from "@/i18n/switch-href";
 import { cn } from "@/lib/utils";
 
 /** EN / বাং toggle that keeps the current path and query string. */
@@ -33,8 +37,8 @@ function SwitchLink({ className, tone = "light", query }: Props & { query: Recor
 
   return (
     <Link
-      href={{ pathname, query }}
-      locale={target}
+      href={switchHref(pathname, query, target)}
+      prefetch={false}
       hrefLang={target}
       // Accessible name starts with the visible text (WCAG 2.5.3); `lang`
       // only on the part in the other language.

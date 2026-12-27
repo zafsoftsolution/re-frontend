@@ -46,15 +46,15 @@ export function PartNumber({ value, labelled = false, size = "md", className }: 
   if (!value) return null;
 
   return (
-    <span className={cn("inline-flex flex-col gap-0.5", className)}>
+    <span className={cn("inline-flex max-w-full flex-col gap-0.5", className)}>
       {labelled && <span className="re-label">{t("partNumber")}</span>}
       <span
         className={cn(
-          "inline-flex items-stretch rounded-re border border-re-steel-200 bg-re-steel-50",
+          "inline-flex max-w-full items-stretch self-start rounded-re border border-re-steel-200 bg-re-steel-50",
           size === "lg" ? "text-lg" : size === "sm" ? "text-[0.8125rem]" : "text-[0.9375rem]",
         )}
       >
-        <span translate="no" className="re-mono select-all px-2 py-1 font-medium text-re-ink">
+        <span translate="no" className="re-mono min-w-0 select-all px-2 py-1 font-medium text-re-ink [overflow-wrap:anywhere]">
           {value}
         </span>
         <button
