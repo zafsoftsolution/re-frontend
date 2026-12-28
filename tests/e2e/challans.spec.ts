@@ -318,6 +318,8 @@ test("d. /admin/challans lists both; the not-invoiced filter works; no prices", 
   await expect(rowA).toContainText(CUSTOMER_A);
   await expect(table).not.toContainText("BDT");
   await expect(table).not.toContainText(PART.price);
+  // Every column, print icons included, must fit a normal laptop screen.
+  expect(await table.evaluate((t) => t.scrollWidth - t.parentElement!.clientWidth)).toBeLessThanOrEqual(1);
   await shot(page, "ch-04-register");
 
   await page.getByLabel("Filter by invoice").selectOption("no");
@@ -478,4 +480,30 @@ test("i. two challans of one customer go on one invoice", async ({ page }) => {
   expect(rows.results.map((c) => c.number).sort()).toEqual([...numbers].sort());
   expect(new Set(rows.results.map((c) => c.invoice_number)).size).toBe(1);
   expect(rows.results[0].invoice_number).toMatch(/^INV-/);
+});
+
+test("j. linking a part-delivered challan asks before dropping the rest", async ({ page }) => {
+  await login(page);
+  const name = `E2E Part Sent ${RUN}`;
+  const line = { line_type: "free_text", product_name: `E2E Bolt ${RUN}`, unit_price: "10" };
+  const inv = await apiPost<SalesOrder>(page.request, "/inventory/sales-orders/", {
+    customer_name: name, issue_invoice: true, items: [{ ...line, quantity: 5 }],
+  });
+  const so = await apiPost<SalesOrder>(page.request, "/inventory/sales-orders/", {
+    customer_name: name, challan_only: true, deliver_full: true, items: [{ ...line, quantity: 2 }],
+  });
+  // Three more were booked with the challan but never sent.
+  await apiPost(page.request, `/inventory/sales-orders/${so.id}/lines/`, { ...line, quantity: 3 });
+  const ch = so.challans[0];
+  await page.goto(`/admin/challans/${ch.id}`);
+  await page.getByTestId("invoice-panel").getByRole("button", { name: /Link to an existing invoice/ })
+    .click({ timeout: 60_000 });
+  const dialog = page.getByRole("dialog", { name: "Link to an existing invoice" });
+  await dialog.getByText(inv.invoice_number!).click({ timeout: 20_000 });
+  await dialog.getByRole("button", { name: "Link invoice" }).click();
+  await expect(dialog.getByRole("alert")).toContainText("3 unit(s) booked");
+  await shot(page, "ch-13-link-drops-rest");
+  await dialog.getByRole("button", { name: "Link and drop the rest" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
+  expect((await getCh(page.request, ch.id)).invoice_number).toBe(inv.invoice_number);
 });

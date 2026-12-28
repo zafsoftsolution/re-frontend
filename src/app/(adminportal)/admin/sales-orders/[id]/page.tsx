@@ -593,7 +593,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
               onUnlink={async (chId, number) => {
                 const ok = await confirm({
                   title: `Unlink ${number} from the invoice?`,
-                  description: `${number} becomes a challan on its own again, with no invoice. ${so.invoice_number} then shows those goods as not delivered.`,
+                  description: `${number} becomes a challan on its own again, with no invoice. ${so.invoice_number} then shows those goods as not delivered. If you will not use this invoice any more, cancel the order afterwards, or the customer is billed twice.`,
                   tone: "danger",
                   confirmLabel: "Unlink challan",
                   cancelLabel: "Keep linked",

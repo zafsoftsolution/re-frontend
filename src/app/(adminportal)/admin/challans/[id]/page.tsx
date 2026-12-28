@@ -104,7 +104,7 @@ export default function ChallanPage({ params }: { params: Promise<{ id: string }
   async function unlink() {
     const ok = await confirm({
       title: `Unlink ${ch!.invoice_number}?`,
-      description: `The invoice stays, but these ${units} units show as not delivered on it. ${ch!.number} becomes a challan only.`,
+      description: `The invoice stays, but these ${units} units show as not delivered on it. ${ch!.number} becomes a challan only. If you will not use ${ch!.invoice_number} any more, open it afterwards and cancel it, or the customer is billed twice.`,
       confirmLabel: "Unlink",
       cancelLabel: "Keep linked",
     });

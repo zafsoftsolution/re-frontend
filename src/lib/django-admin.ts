@@ -2891,11 +2891,12 @@ export const djangoAdmin = {
       request<LinkableInvoice[]>("/inventory/delivery-challans/" + id + "/linkable-invoices/", {
         query: { search: search || undefined },
       }),
-    /** `order` = LinkableInvoice.id. */
-    linkInvoice: (id: string, order: string) =>
+    /** `order` = LinkableInvoice.id. 400 `pending_units` when units booked with
+     *  the challan were never delivered: confirm, then send `dropPending`. */
+    linkInvoice: (id: string, order: string, dropPending = false) =>
       request<DeliveryChallanShape>("/inventory/delivery-challans/" + id + "/link-invoice/", {
         method: "POST",
-        body: JSON.stringify({ order }),
+        body: JSON.stringify({ order, drop_pending: dropPending }),
       }),
     unlinkInvoice: (id: string) =>
       request<DeliveryChallanShape>("/inventory/delivery-challans/" + id + "/unlink-invoice/", {

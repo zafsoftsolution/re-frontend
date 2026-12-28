@@ -11,7 +11,7 @@ import { Loader2, Search } from "lucide-react";
 import AdminDialog, { btn, field } from "@/components/admin/ui/AdminDialog";
 import { useToast } from "@/context/FeedbackContext";
 import { apiErrorMessage, fmtDay } from "@/lib/customers";
-import { djangoAdmin, type DeliveryChallanShape, type LinkableInvoice } from "@/lib/django-admin";
+import { DjangoApiError, djangoAdmin, type DeliveryChallanShape, type LinkableInvoice } from "@/lib/django-admin";
 import { cn } from "@/lib/utils";
 
 export default function LinkInvoiceDialog({
@@ -29,6 +29,8 @@ export default function LinkInvoiceDialog({
   const [rows, setRows] = useState<LinkableInvoice[] | null>(null);
   const [picked, setPicked] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  /** Set when linking would drop undelivered units: the next click confirms. */
+  const [dropAsk, setDropAsk] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -58,12 +60,13 @@ export default function LinkInvoiceDialog({
     setSaving(true);
     setError(null);
     try {
-      const ch = await djangoAdmin.deliveryChallans.linkInvoice(challanId, choice.id);
+      const ch = await djangoAdmin.deliveryChallans.linkInvoice(challanId, choice.id, !!dropAsk);
       toast.success("Invoice linked", `${ch.number} · ${choice.invoice_number}`);
       onLinked(ch);
       onClose();
     } catch (e) {
-      setError(apiErrorMessage(e));
+      if (e instanceof DjangoApiError && e.code === "pending_units") setDropAsk(e.message);
+      else setError(apiErrorMessage(e));
     } finally {
       setSaving(false);
     }
@@ -82,7 +85,7 @@ export default function LinkInvoiceDialog({
           </button>
           <button type="button" onClick={link} disabled={!choice || saving} className={btn.primary}>
             {saving && <Loader2 size={13} className="animate-spin" aria-hidden />}
-            Link invoice
+            {dropAsk ? "Link and drop the rest" : "Link invoice"}
           </button>
         </>
       }
@@ -98,6 +101,11 @@ export default function LinkInvoiceDialog({
           className={cn(field.input, "pl-9")}
         />
       </div>
+      {dropAsk && (
+        <p role="alert" className="mb-3 px-3 py-2 rounded-md bg-amber-50 ring-1 ring-amber-200 text-amber-900 text-sm">
+          {dropAsk}
+        </p>
+      )}
       {error && (
         <p role="alert" className={cn(field.error, "mb-2")}>
           {error}
@@ -131,7 +139,10 @@ export default function LinkInvoiceDialog({
                   value={r.id}
                   checked={picked === r.id}
                   disabled={!r.can_link}
-                  onChange={() => setPicked(r.id)}
+                  onChange={() => {
+                    setPicked(r.id);
+                    setDropAsk(null);
+                  }}
                   className="mt-1 h-4 w-4 shrink-0"
                 />
                 <span className={cn("min-w-0 flex-1", !r.can_link && "text-ink/55")}>

@@ -361,15 +361,12 @@ export default function AdminChallans() {
                     <th className="pl-4 pr-0 py-3 w-8">
                       <span className="sr-only">Select for one invoice</span>
                     </th>
-                    <th className="text-left font-medium px-4 py-3">Challan No</th>
-                    <th className="text-left font-medium px-4 py-3">Date</th>
-                    <th className="text-left font-medium px-4 py-3">Customer</th>
-                    <th className="text-left font-medium px-4 py-3">Invoice</th>
-                    <th className="text-right font-medium px-4 py-3">Units</th>
-                    <th className="text-left font-medium px-4 py-3">Status</th>
-                    <th className="text-right font-medium px-4 py-3">
-                      Challan print
-                    </th>
+                    <th className="text-left font-medium px-2.5 py-3">Challan No</th>
+                    <th className="text-left font-medium px-2.5 py-3">Date</th>
+                    <th className="text-left font-medium px-2.5 py-3">Customer</th>
+                    <th className="text-left font-medium px-2.5 py-3">Invoice</th>
+                    <th className="text-right font-medium px-2.5 py-3">Units</th>
+                    <th className="text-left font-medium px-2.5 py-3">Status</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -383,7 +380,7 @@ export default function AdminChallans() {
                       <td className="pl-4 pr-0 py-3 align-middle" onClick={(e) => canInvoiceChallan(c) && stop(e)}>
                         {pickBox(c)}
                       </td>
-                      <td className="px-4 py-3 align-middle">
+                      <td className="px-2.5 py-3 align-middle">
                         <p
                           className={cn(
                             "font-medium text-navy tabular whitespace-nowrap",
@@ -399,11 +396,15 @@ export default function AdminChallans() {
                             {challanItemsSummary(c)}
                           </p>
                         )}
+                        {/* Under its own number, like the invoice's icons. */}
+                        <span className="inline-block -ml-2 mt-0.5" onClick={stop}>
+                          {actions(c)}
+                        </span>
                       </td>
-                      <td className="px-4 py-3 align-middle text-[12px] text-ink/65 tabular whitespace-nowrap">
+                      <td className="px-2.5 py-3 align-middle text-[12px] text-ink/65 tabular whitespace-nowrap">
                         {fmtDay(c.challan_date)}
                       </td>
-                      <td className="px-4 py-3 align-middle">
+                      <td className="px-2.5 py-3 align-middle">
                         <div className="min-w-0 max-w-[220px]">
                           <p className="text-sm text-ink/85 truncate">{customerName(c)}</p>
                           {c.customer_company && c.customer_name && (
@@ -411,15 +412,12 @@ export default function AdminChallans() {
                           )}
                         </div>
                       </td>
-                      <td className="px-4 py-3 align-middle">{invoiceCell(c)}</td>
-                      <td className="px-4 py-3 align-middle text-right tabular font-medium text-navy">
+                      <td className="px-2.5 py-3 align-middle">{invoiceCell(c)}</td>
+                      <td className="px-2.5 py-3 align-middle text-right tabular font-medium text-navy">
                         {challanUnits(c)}
                       </td>
-                      <td className="px-4 py-3 align-middle">
+                      <td className="px-2.5 py-3 align-middle">
                         <ChallanStatusPill status={c.status} />
-                      </td>
-                      <td className="px-4 py-2 align-middle text-right" onClick={stop}>
-                        {actions(c)}
                       </td>
                     </tr>
                   ))}
