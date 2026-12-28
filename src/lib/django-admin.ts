@@ -1154,6 +1154,92 @@ export interface DeliveryChallanShape {
   /** Sum of item quantities. */
   units?: number;
   items: DeliveryChallanItem[];
+  /** YYYY-MM-DD printed on the challan; staff can change it any time. */
+  challan_date: string;
+  /** Customer record id (null = walk-in). */
+  customer_id: string | null;
+  /** True while the challan stands alone: no invoice, not a sales order. */
+  challan_only: boolean;
+  /** Order id of the linked invoice (invoice PDF / email use it); null = none. */
+  invoice_id: string | null;
+  /** YYYY-MM-DD, null when not invoiced. */
+  invoice_date: string | null;
+  due_date: string | null;
+  /** Units ordered with this challan that are not delivered yet. */
+  pending_units: number;
+}
+
+export interface DeliveryChallanPatch {
+  challan_date?: string;
+  delivered_to?: string;
+  notes?: string;
+}
+
+/** One line of the "make an invoice" form (the only challan call with prices). */
+export interface ChallanInvoiceDraftLine {
+  order_item: string;
+  challan_numbers: string[];
+  product_name: string;
+  part_number: string;
+  unit: string;
+  ordered: number;
+  delivered: number;
+  pending: number;
+  unit_price: string;
+  discount_pct: string;
+  tax_pct: string;
+}
+
+export interface ChallanInvoiceDraft {
+  /** Every challan the invoice will cover (all challans of the same bookings). */
+  challans: Array<{ id: string; number: string; challan_date: string; units: number }>;
+  customer: { id: string | null; name: string; company: string };
+  /** Default due date = invoice date + this many days. */
+  payment_terms_days: number;
+  discount: string;
+  shipping: string;
+  tax: string;
+  pending_units: number;
+  lines: ChallanInvoiceDraftLine[];
+}
+
+export interface ChallanInvoiceInput {
+  challans: string[];
+  /** YYYY-MM-DD; past, today or future. Default today. */
+  invoice_date?: string;
+  due_date?: string;
+  discount?: number | string;
+  shipping?: number | string;
+  tax?: number | string;
+  lines?: Array<{ order_item: string; unit_price: number | string }>;
+  /** false = bill only delivered units (undelivered ones are dropped). */
+  bill_pending?: boolean;
+}
+
+/** Invoice a challan could be linked to. `can_link=false` carries the reason. */
+export interface LinkableInvoice {
+  id: string;
+  invoice_number: string;
+  invoice_date: string | null;
+  order_number: string;
+  customer_name: string;
+  customer_company: string;
+  units_to_deliver: number;
+  can_link: boolean;
+  reason: string;
+}
+
+/** Challan an invoice could take. */
+export interface LinkableChallan {
+  id: string;
+  number: string;
+  challan_date: string;
+  customer_name: string;
+  customer_company: string;
+  units: number;
+  items: DeliveryChallanItem[];
+  can_link: boolean;
+  reason: string;
 }
 
 export type DeliveryChallanListQuery = {
@@ -1207,6 +1293,11 @@ export interface SalesOrderShape {
   /** Customer's own PO / work-order number ("PO No" on invoice + challan). */
   customer_reference?: string;
   invoiced_at: string | null;
+  /** YYYY-MM-DD printed on the invoice; editable at any time once issued. */
+  invoice_date: string | null;
+  due_date?: string | null;
+  /** Booked as a challan only: kept out of the sales-order list until invoiced. */
+  challan_only: boolean;
   status: string;
   payment_status: string;
   payment_method: string;
@@ -1305,6 +1396,17 @@ export interface SalesOrderCreateInput {
   /** Create and post one challan for everything held right after booking
    *  (server default false; the booking form sends true by default). */
   create_challan?: boolean;
+  /** Challan without a sales order / invoice: always makes the challan (400
+   *  `nothing_held` when it can't) and stays out of the sales-order list. */
+  challan_only?: boolean;
+  /** Put the full quantity on the challan even when recorded stock is lower:
+   *  the stock record is corrected (logged as an adjustment). */
+  deliver_full?: boolean;
+  /** YYYY-MM-DD, default today. */
+  challan_date?: string;
+  /** With `issue_invoice`: YYYY-MM-DD, may be in the future. */
+  invoice_date?: string;
+  due_date?: string;
   challan_delivered_to?: string;
   challan_notes?: string;
   items: SalesOrderLineInput[];
@@ -1331,6 +1433,8 @@ export type SalesOrderUpdateInput = Partial<
     | "shipping"
     | "tax"
     | "payment_method"
+    | "invoice_date"
+    | "due_date"
   >
 >;
 
@@ -1390,6 +1494,10 @@ export interface DeliveryChallanCreateInput {
   delivered_to?: string;
   /** Post immediately (default true on the server). */
   post?: boolean;
+  /** YYYY-MM-DD, default today. */
+  challan_date?: string;
+  /** Allow more than is held: recorded stock is corrected to match. */
+  deliver_full?: boolean;
 }
 
 export interface StockOverviewRow {
@@ -2643,6 +2751,7 @@ export const djangoAdmin = {
       fulfilment_status?: FulfilmentStatus;
       issue?: SalesIssueCode;
       search?: string;
+      include_challan_only?: "yes";
       invoiced?: "yes" | "no";
       ordering?: string;
       page?: number;
@@ -2672,9 +2781,15 @@ export const djangoAdmin = {
     /** Cancels; only allowed when nothing is delivered and no invoice. */
     delete: (id: string) =>
       request<void>("/inventory/sales-orders/" + id + "/", { method: "DELETE" }),
-    issueInvoice: (id: string) =>
+    issueInvoice: (id: string, dates?: { invoice_date?: string; due_date?: string }) =>
       request<SalesOrderShape>("/inventory/sales-orders/" + id + "/issue-invoice/", {
         method: "POST",
+        body: JSON.stringify(dates ?? {}),
+      }),
+    /** Challans that could be linked to this order's invoice. */
+    linkableChallans: (id: string, search?: string) =>
+      request<LinkableChallan[]>("/inventory/sales-orders/" + id + "/linkable-challans/", {
+        query: { search: search || undefined },
       }),
     cancel: (id: string, reason?: string) =>
       request<SalesOrderShape>("/inventory/sales-orders/" + id + "/cancel/", {
@@ -2756,6 +2871,36 @@ export const djangoAdmin = {
   },
 
   deliveryChallans: {
+    get: (id: string) => request<DeliveryChallanShape>("/inventory/delivery-challans/" + id + "/"),
+    update: (id: string, patch: DeliveryChallanPatch) =>
+      request<DeliveryChallanShape>("/inventory/delivery-challans/" + id + "/", {
+        method: "PATCH",
+        body: JSON.stringify(patch),
+      }),
+    invoiceDraft: (challanIds: string[]) =>
+      request<ChallanInvoiceDraft>("/inventory/delivery-challans/invoice-draft/", {
+        query: { challans: challanIds.join(",") },
+      }),
+    /** One invoice for one or more challans of the same customer. */
+    createInvoice: (payload: ChallanInvoiceInput) =>
+      request<SalesOrderShape>("/inventory/delivery-challans/create-invoice/", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      }),
+    linkableInvoices: (id: string, search?: string) =>
+      request<LinkableInvoice[]>("/inventory/delivery-challans/" + id + "/linkable-invoices/", {
+        query: { search: search || undefined },
+      }),
+    /** `order` = LinkableInvoice.id. */
+    linkInvoice: (id: string, order: string) =>
+      request<DeliveryChallanShape>("/inventory/delivery-challans/" + id + "/link-invoice/", {
+        method: "POST",
+        body: JSON.stringify({ order }),
+      }),
+    unlinkInvoice: (id: string) =>
+      request<DeliveryChallanShape>("/inventory/delivery-challans/" + id + "/unlink-invoice/", {
+        method: "POST",
+      }),
     list: (query?: DeliveryChallanListQuery) =>
       request<PaginatedResponse<DeliveryChallanShape> | DeliveryChallanShape[]>(
         "/inventory/delivery-challans/",
