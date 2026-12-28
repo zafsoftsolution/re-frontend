@@ -1,10 +1,12 @@
 "use client";
 
 /**
- * Print on pad · Download PDF · Email… — the three things you do with any
+ * Print with pad · Print on pad · Download PDF · Email… — the things you do with any
  * customer document (invoice, challan, quotation, statement, money receipt,
  * purchase order).
  *
+ * - Print with pad: opens the `mode=letterhead` PDF (logo, header and footer
+ *   drawn) in a new tab, for printing on plain paper.
  * - Print on pad: fetches the `mode=pad` PDF (body only, no company header)
  *   and opens it in a new tab; the browser's print dialog prints it onto
  *   the pre-printed company pad.
@@ -14,7 +16,7 @@
  */
 
 import { useEffect, useId, useState, type KeyboardEvent } from "react";
-import { Download, Loader2, Mail, Paperclip, Printer, X } from "lucide-react";
+import { Download, FileText, Loader2, Mail, Paperclip, Printer, X } from "lucide-react";
 import {
   DjangoApiError,
   djangoAdmin,
@@ -94,7 +96,7 @@ export interface DocumentActionsProps {
   /** Statement only: the period that is being emailed. */
   statementParams?: { from: string; to: string };
   /** `stack` = full-width buttons for an Actions card; `inline` = compact
-   *  labelled row; `icon` = three icon buttons for dense table rows. */
+   *  labelled row; `icon` = four icon buttons for dense table rows. */
   variant?: "stack" | "inline" | "icon";
   /** Shown in the stack hints, e.g. the invoice number. */
   hint?: string;
@@ -124,7 +126,7 @@ export default function DocumentActions({
   pdfLabel = "PDF",
 }: DocumentActionsProps) {
   const toast = useToast();
-  const [busy, setBusy] = useState<"pad" | "pdf" | null>(null);
+  const [busy, setBusy] = useState<"view" | "pad" | "pdf" | null>(null);
   const [emailOpen, setEmailOpen] = useState(false);
   const [sent, setSent] = useState<DocumentEmailShape[] | null>(null);
   const label = DOC_LABEL[docType];
@@ -144,12 +146,13 @@ export default function DocumentActions({
     };
   }, [variant, docType, id]);
 
-  async function printOnPad() {
-    setBusy("pad");
+  /** `view` = with the pad drawn (plain paper); `pad` = body only (pad paper). */
+  async function print(kind: "view" | "pad") {
+    setBusy(kind);
     try {
-      await openPdfInNewTab(pdfUrl("pad"));
+      await openPdfInNewTab(pdfUrl(kind === "view" ? "letterhead" : "pad"));
     } catch (e) {
-      toast.error(`Couldn't open the ${lower} for the pad`, errMsg(e));
+      toast.error(`Couldn't open the ${lower}`, errMsg(e));
     } finally {
       setBusy(null);
     }
@@ -194,10 +197,20 @@ export default function DocumentActions({
       <div className={cn("inline-flex items-center gap-0.5", className)}>
         <button
           type="button"
-          onClick={printOnPad}
+          onClick={() => print("view")}
           disabled={disabled || busy !== null}
           className={cls}
-          title="Print on pad"
+          title="Print with pad (logo and header, plain paper)"
+          aria-label={`Print ${lower}${ref} with pad`}
+        >
+          {busy === "view" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <FileText size={14} aria-hidden />}
+        </button>
+        <button
+          type="button"
+          onClick={() => print("pad")}
+          disabled={disabled || busy !== null}
+          className={cls}
+          title="Print on pad paper (no header)"
           aria-label={`Print ${lower}${ref} on pad`}
         >
           {busy === "pad" ? <Loader2 size={14} className="animate-spin" aria-hidden /> : <Printer size={14} aria-hidden />}
@@ -236,7 +249,17 @@ export default function DocumentActions({
       <div className={cn("flex flex-wrap items-center gap-2", className)}>
         <button
           type="button"
-          onClick={printOnPad}
+          onClick={() => print("view")}
+          disabled={disabled || busy !== null}
+          className={small}
+          title="Opens the PDF with the logo, header and footer, to print on plain paper"
+        >
+          {busy === "view" ? <Loader2 size={icon} className="animate-spin" /> : <FileText size={icon} aria-hidden />}
+          Print with pad
+        </button>
+        <button
+          type="button"
+          onClick={() => print("pad")}
           disabled={disabled || busy !== null}
           className={small}
           title="Opens the PDF without the company header, to print on the pad"
@@ -272,19 +295,27 @@ export default function DocumentActions({
   return (
     <div className={cn("space-y-2", className)}>
       <ActionBtn
+        icon={<FileText size={14} />}
+        label={`Print ${lower} with pad`}
+        hint="Logo and header · plain paper"
+        busy={busy === "view"}
+        disabled={disabled || (busy !== null && busy !== "view")}
+        onClick={() => print("view")}
+      />
+      <ActionBtn
         icon={<Printer size={14} />}
         label={`Print ${lower} on pad`}
         hint="No header · for the printed pad"
         busy={busy === "pad"}
-        disabled={disabled || busy === "pdf"}
-        onClick={printOnPad}
+        disabled={disabled || (busy !== null && busy !== "pad")}
+        onClick={() => print("pad")}
       />
       <ActionBtn
         icon={<Download size={14} />}
         label={`Download ${lower} (PDF)`}
         hint={hint ? `${hint} · letterhead` : "Letterhead"}
         busy={busy === "pdf"}
-        disabled={disabled || busy === "pad"}
+        disabled={disabled || (busy !== null && busy !== "pdf")}
         onClick={download}
       />
       <ActionBtn

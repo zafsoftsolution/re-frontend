@@ -117,6 +117,7 @@ test("invoice: print on pad, download letterhead PDF, email", async ({ page }) =
   await expect(page.getByText(inv).first()).toBeVisible({ timeout: 60_000 });
 
   await expectPdfPopup(page, () => page.getByRole("button", { name: /Print invoice on pad/ }).click());
+  await expectPdfPopup(page, () => page.getByRole("button", { name: /Print invoice with pad/ }).click());
   await expectPdfDownload(
     page,
     () => page.getByRole("button", { name: /Download invoice \(PDF\)/ }).click(),
@@ -152,7 +153,12 @@ test("challan: print on pad and download", async ({ page }) => {
   const ch = so!.challans[0].number;
   const row = page.locator("li, tr, div").filter({ hasText: ch }).filter({ has: page.getByRole("button", { name: "Print on pad" }) }).last();
   await expect(row).toBeVisible({ timeout: 60_000 });
-  await expectPdfPopup(page, () => row.getByRole("button", { name: "Print on pad" }).click());
+  // "with pad" must ask for the version with the pad drawn, "on pad" for the bare one.
+  for (const [name, mode] of [["Print with pad", "letterhead"], ["Print on pad", "pad"]]) {
+    const req = page.waitForRequest((r) => r.url().includes("challan-pdf") && r.url().includes(`mode=${mode}`));
+    await expectPdfPopup(page, () => row.getByRole("button", { name }).click());
+    await req;
+  }
   await expectPdfDownload(page, () => row.getByRole("button", { name: /PDF/ }).click(), new RegExp(`^${ch}\\.pdf$`));
 });
 

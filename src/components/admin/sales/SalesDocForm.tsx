@@ -17,7 +17,7 @@
  *      collapsible "Sourcing" row: preferred supplier + est. unit cost → live
  *      margin.
  *   4. Sticky totals aside with est. cost / margin, "Issue invoice now" and
- *      "Create delivery challan now" (off by default).
+ *      "Create delivery challan now" (on by default).
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -274,7 +274,7 @@ export default function SalesDocForm({ mode }: { mode: SalesDocMode }) {
   const [docTax, setDocTax] = useState("0");
   const [docShipping, setDocShipping] = useState("0");
   const [issueInvoice, setIssueInvoice] = useState(true);
-  const [createChallan, setCreateChallan] = useState(false);
+  const [createChallan, setCreateChallan] = useState(true);
   const [invoiceDate, setInvoiceDate] = useState(today);
   const [dueDate, setDueDate] = useState("");
   const [challanDate, setChallanDate] = useState(today);
