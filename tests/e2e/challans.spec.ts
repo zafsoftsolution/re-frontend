@@ -12,7 +12,7 @@ import path from "node:path";
  *   ADMIN_API_URL=http://127.0.0.1:8795/api npx playwright test challans
  *
  * Scenario: part P with 10 in stock.
- *   1. Sales order for 4 × P: challan is OFF by default; ticked → INV + one posted challan of 4.
+ *   1. Sales order for 4 × P: challan is ON by default → INV + one posted challan of 4.
  *   2. /admin/challans/new for 3 × P → challan page, no invoice, not in the sales-order list.
  *   3. /admin/challans lists both; "Not invoiced" shows only the second; no prices.
  *   4. From the challan: make an invoice with a future date, change the date, unlink, link again.
@@ -199,7 +199,7 @@ test("a. seed: supplier and a part with 10 in stock", async ({ page }) => {
   });
 });
 
-test("b. booking: challan is off by default; turned on it creates a posted challan", async ({ page }) => {
+test("b. booking: challan is on by default and creates a posted challan; off holds the stock", async ({ page }) => {
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await login(page);
@@ -209,7 +209,8 @@ test("b. booking: challan is off by default; turned on it creates a posted chall
 
   await expect(page.getByRole("checkbox", { name: /Issue invoice now/ })).toBeChecked();
   const challanBox = page.getByRole("checkbox", { name: /Create delivery challan now/ });
-  await expect(challanBox).not.toBeChecked();
+  await expect(challanBox).toBeChecked();
+  await challanBox.uncheck();
   await expect(page.getByText(/stock is held for this order/)).toBeVisible();
   await expect(page.getByLabel(/^Invoice date/)).toBeVisible();
   await challanBox.check();
@@ -338,6 +339,8 @@ test("d. /admin/challans lists both; the not-invoiced filter works; no prices", 
   // Row click opens the challan itself; an invoiced row can print both papers.
   await expect(rowA.getByRole("button", { name: /^Print invoice INV-.+ on pad$/ })).toBeVisible();
   await expect(rowA.getByRole("button", { name: `Print challan ${orders.A.challan} on pad` })).toBeVisible();
+  await expect(rowA.getByRole("button", { name: /^Print invoice INV-.+ with pad$/ })).toBeVisible();
+  await expect(rowA.getByRole("button", { name: `Print challan ${orders.A.challan} with pad` })).toBeVisible();
   await rowB.getByText(CUSTOMER_B).click();
   await expect(page).toHaveURL(new RegExp(`/admin/challans/${orders.B.challanId}$`), { timeout: 30_000 });
   expect(errors, errors.join("\n")).toEqual([]);

@@ -228,8 +228,10 @@ test("b. new sales order: 100 of A (80 stock / 20 source), 5 of B, free-text lin
 
   await expect(page.getByText(/108 units · 80 from\s+stock · 28 to source/)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Issue invoice now/ })).toBeChecked();
-  // No challan at booking unless asked: this scenario delivers on two manual challans later.
-  await expect(page.getByRole("checkbox", { name: /Create delivery challan now/ })).not.toBeChecked();
+  // On by default; turned off here because this scenario delivers on two manual challans later.
+  const challanBox = page.getByRole("checkbox", { name: /Create delivery challan now/ });
+  await expect(challanBox).toBeChecked();
+  await challanBox.uncheck();
   // 100×500 + 5×1200 + 3×250
   await expect(page.locator("aside").filter({ hasText: "Grand total" })).toContainText("56,750");
   await expectTableFits(page);
