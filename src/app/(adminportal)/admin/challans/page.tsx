@@ -2,7 +2,8 @@
 
 /**
  * Delivery challans register. A challan never shows money: no price,
- * amount or currency anywhere on this page (the API sends none either).
+ * amount or currency in the list (the API sends none either). Prices only
+ * appear in the "Make one invoice" dialog.
  */
 
 import Link from "next/link";
@@ -11,52 +12,37 @@ import { useEffect, useState, type MouseEvent } from "react";
 import {
   ChevronLeft,
   ChevronRight,
+  FileCheck2,
   Loader2,
   PackageCheck,
   Plus,
   RefreshCw,
   Search,
+  X,
 } from "lucide-react";
-import { djangoAdmin, type ChallanStatus, type DeliveryChallanShape } from "@/lib/django-admin";
+import { djangoAdmin, type DeliveryChallanShape } from "@/lib/django-admin";
 import PageHeader from "@/components/admin/PageHeader";
 import EmptyState from "@/components/admin/EmptyState";
 import { DocumentActions } from "@/components/admin/doc";
+import { ChallanStatusPill, NotInvoicedBadge } from "@/components/admin/challans/ChallanBits";
+import CreateInvoiceDialog from "@/components/admin/challans/CreateInvoiceDialog";
 import {
+  canInvoiceChallan,
+  challanHref,
   challanItemsSummary,
   challanListQuery,
-  challanOrderHref,
+  challanPartyKey,
   challanPdfPath,
   challanUnits,
+  invoicePdfPath,
   isInvoiced,
   type ChallanStatusFilter,
   type InvoicedFilter,
 } from "@/lib/challans";
+import { fmtDay } from "@/lib/customers";
 import { cn } from "@/lib/utils";
 
 const PAGE_SIZE = 25;
-
-const STATUS_TONE: Record<ChallanStatus, string> = {
-  posted: "bg-emerald-50 text-emerald-700 ring-emerald-200",
-  draft: "bg-ink/5 text-ink/65 ring-ink/15",
-  cancelled: "bg-rose-50 text-rose-700 ring-rose-200",
-};
-
-const PILL =
-  "inline-flex items-center text-[10px] tracking-[0.18em] uppercase px-2 py-0.5 rounded-full ring-1 whitespace-nowrap";
-
-function StatusPill({ status }: { status: ChallanStatus }) {
-  return <span className={cn(PILL, STATUS_TONE[status] ?? STATUS_TONE.draft)}>{status}</span>;
-}
-
-function NotInvoicedBadge() {
-  return <span className={cn(PILL, "bg-amber-50 text-amber-800 ring-amber-200")}>Not invoiced</span>;
-}
-
-function fmtDay(s: string | null | undefined): string {
-  if (!s) return "—";
-  const d = new Date(s);
-  return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString();
-}
 
 const selectCls =
   "h-9 px-2 rounded-md border border-[var(--jmn-line)] bg-white text-xs normal-case tracking-normal text-navy";
@@ -126,16 +112,42 @@ export default function AdminChallans() {
   const totalPages = Math.max(1, Math.ceil(count / PAGE_SIZE));
   const filtered = !!(search || status !== "all" || invoiced !== "all" || dateFrom || dateTo);
 
-  function openOrder(c: DeliveryChallanShape) {
-    if (c.order_id) router.push(challanOrderHref(c.order_id));
+  // Challans picked for one invoice; kept while paging and filtering.
+  const [picked, setPicked] = useState<DeliveryChallanShape[]>([]);
+  const [invoicing, setInvoicing] = useState(false);
+  const pickedParty = picked.length > 0 ? challanPartyKey(picked[0]) : null;
+
+  function toggle(c: DeliveryChallanShape) {
+    setPicked((p) => (p.some((x) => x.id === c.id) ? p.filter((x) => x.id !== c.id) : [...p, c]));
   }
 
-  /** Links / buttons inside a clickable row must not also open the order. */
+  const pickBox = (c: DeliveryChallanShape) => {
+    if (!canInvoiceChallan(c)) return null;
+    const otherCustomer = pickedParty !== null && challanPartyKey(c) !== pickedParty;
+    return (
+      <input
+        type="checkbox"
+        checked={picked.some((x) => x.id === c.id)}
+        onChange={() => toggle(c)}
+        onClick={stop}
+        disabled={otherCustomer}
+        title={otherCustomer ? "One invoice can only have one customer" : undefined}
+        aria-label={`Select ${c.number}`}
+        className="h-4 w-4 align-middle disabled:opacity-30"
+      />
+    );
+  };
+
+  function openChallan(c: DeliveryChallanShape) {
+    router.push(challanHref(c.id));
+  }
+
+  /** Links / buttons inside a clickable row must not also open the challan. */
   const stop = (e: MouseEvent) => e.stopPropagation();
 
   const newChallan = (
     <Link
-      href="/admin/sales-orders/new?type=challan"
+      href="/admin/challans/new"
       className="inline-flex items-center gap-2 h-9 px-4 rounded-md bg-navy text-cream text-sm hover:opacity-90"
     >
       <Plus size={14} />
@@ -155,22 +167,33 @@ export default function AdminChallans() {
       />
     ) : null;
 
-  const invoiceCell = (c: DeliveryChallanShape) =>
-    isInvoiced(c) && c.invoice_number ? (
-      c.order_id ? (
-        <Link
-          href={`/admin/sales-orders/${c.order_id}`}
-          onClick={stop}
-          className="text-sm text-navy hover:underline tabular whitespace-nowrap"
-        >
-          {c.invoice_number}
-        </Link>
-      ) : (
-        <span className="text-sm tabular">{c.invoice_number}</span>
-      )
-    ) : (
-      <NotInvoicedBadge />
+  const invoiceCell = (c: DeliveryChallanShape) => {
+    if (!isInvoiced(c) || !c.invoice_number || !c.invoice_id) {
+      return c.status === "cancelled" ? <span className="text-ink/30">—</span> : <NotInvoicedBadge />;
+    }
+    const orderId = c.invoice_id;
+    return (
+      <div className="flex flex-wrap items-center gap-x-1" onClick={stop}>
+        <div className="mr-1">
+          <Link
+            href={`/admin/sales-orders/${orderId}`}
+            className="block text-sm text-navy hover:underline tabular whitespace-nowrap"
+          >
+            {c.invoice_number}
+          </Link>
+          <span className="block text-[11px] text-ink/55 tabular whitespace-nowrap">{fmtDay(c.invoice_date)}</span>
+        </div>
+        <DocumentActions
+          variant="icon"
+          docType="invoice"
+          id={orderId}
+          number={c.invoice_number}
+          customerEmail={c.customer_email || undefined}
+          pdfUrl={(mode) => invoicePdfPath(orderId, mode)}
+        />
+      </div>
     );
+  };
 
   const customerName = (c: DeliveryChallanShape) =>
     c.customer_company || c.customer_name || c.delivered_to || "Walk-in";
@@ -180,7 +203,7 @@ export default function AdminChallans() {
       <PageHeader
         eyebrow="Sales"
         title="Delivery challans"
-        description="Every challan, invoiced or not. Click a row to open its sales order. Challans never show prices."
+        description="Every challan, with or without an invoice. Click a row to open it. Challans never show prices."
         actions={
           <>
             <button
@@ -278,6 +301,38 @@ export default function AdminChallans() {
           </label>
         </div>
 
+        {picked.length > 0 && (
+          <div
+            className="px-4 py-3 border-b border-[var(--jmn-line)] bg-navy/5 flex flex-wrap items-center justify-between gap-3"
+            data-testid="challan-selection"
+          >
+            <p className="text-sm text-navy min-w-0" role="status">
+              <span className="font-medium">
+                {picked.length} challan{picked.length === 1 ? "" : "s"} selected
+              </span>
+              <span className="text-ink/60"> · {customerName(picked[0])}</span>
+            </p>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setPicked([])}
+                className="h-9 px-3 rounded-md text-sm text-ink/65 hover:bg-white inline-flex items-center gap-1.5"
+              >
+                <X size={14} aria-hidden />
+                Clear
+              </button>
+              <button
+                type="button"
+                onClick={() => setInvoicing(true)}
+                className="h-9 px-4 rounded-md bg-navy text-cream text-sm hover:opacity-90 inline-flex items-center gap-2"
+              >
+                <FileCheck2 size={14} aria-hidden />
+                Make one invoice
+              </button>
+            </div>
+          </div>
+        )}
+
         {data === null ? (
           <div className="p-12 grid place-items-center text-ink/45">
             {error ? (
@@ -292,7 +347,7 @@ export default function AdminChallans() {
             description={
               filtered
                 ? undefined
-                : "Challans are made when you deliver a sales order, or book a challan-only order."
+                : "Make a challan on its own, or deliver a sales order."
             }
             action={filtered ? undefined : newChallan}
           />
@@ -303,15 +358,17 @@ export default function AdminChallans() {
               <table className="w-full text-sm" data-testid="challans-table">
                 <thead className="bg-[#FAFAFA] text-[11px] tracking-[0.18em] uppercase text-ink/55">
                   <tr>
+                    <th className="pl-4 pr-0 py-3 w-8">
+                      <span className="sr-only">Select for one invoice</span>
+                    </th>
                     <th className="text-left font-medium px-4 py-3">Challan No</th>
                     <th className="text-left font-medium px-4 py-3">Date</th>
                     <th className="text-left font-medium px-4 py-3">Customer</th>
                     <th className="text-left font-medium px-4 py-3">Invoice</th>
-                    <th className="text-left font-medium px-4 py-3">Order</th>
                     <th className="text-right font-medium px-4 py-3">Units</th>
                     <th className="text-left font-medium px-4 py-3">Status</th>
                     <th className="text-right font-medium px-4 py-3">
-                      <span className="sr-only">Documents</span>
+                      Challan print
                     </th>
                   </tr>
                 </thead>
@@ -320,9 +377,12 @@ export default function AdminChallans() {
                     <tr
                       key={c.id}
                       data-testid="challan-row"
-                      onClick={() => openOrder(c)}
+                      onClick={() => openChallan(c)}
                       className="border-t border-[var(--jmn-line)] cursor-pointer hover:bg-[#FAFAFA] transition-colors"
                     >
+                      <td className="pl-4 pr-0 py-3 align-middle" onClick={(e) => canInvoiceChallan(c) && stop(e)}>
+                        {pickBox(c)}
+                      </td>
                       <td className="px-4 py-3 align-middle">
                         <p
                           className={cn(
@@ -330,7 +390,9 @@ export default function AdminChallans() {
                             c.status === "cancelled" && "line-through opacity-60",
                           )}
                         >
-                          {c.number}
+                          <Link href={challanHref(c.id)} onClick={stop} className="hover:underline">
+                            {c.number}
+                          </Link>
                         </p>
                         {c.items.length > 0 && (
                           <p className="text-[11px] text-ink/45 truncate max-w-[260px]">
@@ -339,7 +401,7 @@ export default function AdminChallans() {
                         )}
                       </td>
                       <td className="px-4 py-3 align-middle text-[12px] text-ink/65 tabular whitespace-nowrap">
-                        {fmtDay(c.posted_at ?? c.created_at)}
+                        {fmtDay(c.challan_date)}
                       </td>
                       <td className="px-4 py-3 align-middle">
                         <div className="min-w-0 max-w-[220px]">
@@ -350,24 +412,11 @@ export default function AdminChallans() {
                         </div>
                       </td>
                       <td className="px-4 py-3 align-middle">{invoiceCell(c)}</td>
-                      <td className="px-4 py-3 align-middle">
-                        {c.order_id ? (
-                          <Link
-                            href={challanOrderHref(c.order_id)}
-                            onClick={stop}
-                            className="text-sm text-navy hover:underline tabular whitespace-nowrap"
-                          >
-                            {c.order_number || "Order"}
-                          </Link>
-                        ) : (
-                          <span className="text-sm tabular">{c.order_number || "—"}</span>
-                        )}
-                      </td>
                       <td className="px-4 py-3 align-middle text-right tabular font-medium text-navy">
                         {challanUnits(c)}
                       </td>
                       <td className="px-4 py-3 align-middle">
-                        <StatusPill status={c.status} />
+                        <ChallanStatusPill status={c.status} />
                       </td>
                       <td className="px-4 py-2 align-middle text-right" onClick={stop}>
                         {actions(c)}
@@ -384,18 +433,21 @@ export default function AdminChallans() {
                 <li
                   key={c.id}
                   data-testid="challan-card"
-                  onClick={() => openOrder(c)}
+                  onClick={() => openChallan(c)}
                   className="px-4 py-3 cursor-pointer active:bg-[#FAFAFA] min-w-0"
                 >
                   <div className="flex items-start justify-between gap-3 min-w-0">
-                    <div className="min-w-0">
+                    {canInvoiceChallan(c) && <span className="pt-0.5 shrink-0">{pickBox(c)}</span>}
+                    <div className="min-w-0 flex-1">
                       <p
                         className={cn(
                           "font-medium text-navy tabular truncate",
                           c.status === "cancelled" && "line-through opacity-60",
                         )}
                       >
-                        {c.number}
+                        <Link href={challanHref(c.id)} onClick={stop}>
+                          {c.number}
+                        </Link>
                       </p>
                       <p className="text-sm text-ink/80 truncate">{customerName(c)}</p>
                     </div>
@@ -403,21 +455,20 @@ export default function AdminChallans() {
                       <p className="text-sm font-medium text-navy tabular">
                         {challanUnits(c)} <span className="text-ink/45 font-normal">units</span>
                       </p>
-                      <p className="text-[11px] text-ink/55 tabular">{fmtDay(c.posted_at ?? c.created_at)}</p>
+                      <p className="text-[11px] text-ink/55 tabular">{fmtDay(c.challan_date)}</p>
                     </div>
                   </div>
                   {c.items.length > 0 && (
                     <p className="mt-1 text-[11px] text-ink/45 truncate">{challanItemsSummary(c, 2)}</p>
                   )}
                   <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 min-w-0">
-                    <StatusPill status={c.status} />
+                    <ChallanStatusPill status={c.status} />
                     {invoiceCell(c)}
-                    {c.order_number && (
-                      <span className="text-[11px] text-ink/55 tabular">{c.order_number}</span>
+                    {c.status === "posted" && (
+                      <span className="ml-auto inline-flex items-center gap-1 text-[11px] text-ink/55" onClick={stop}>
+                        Challan {actions(c)}
+                      </span>
                     )}
-                    <span className="ml-auto" onClick={stop}>
-                      {actions(c)}
-                    </span>
                   </div>
                 </li>
               ))}
@@ -464,6 +515,17 @@ export default function AdminChallans() {
         <PackageCheck size={12} aria-hidden />
         Stock leaves the warehouse when a challan is posted. Cancelling a challan puts the units back.
       </p>
+
+      {invoicing && picked.length > 0 && (
+        <CreateInvoiceDialog
+          challanIds={picked.map((c) => c.id)}
+          onClose={() => setInvoicing(false)}
+          onCreated={() => {
+            setPicked([]);
+            setReloadKey((k) => k + 1);
+          }}
+        />
+      )}
     </>
   );
 }

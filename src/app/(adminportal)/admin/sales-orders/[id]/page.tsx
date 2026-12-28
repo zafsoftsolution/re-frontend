@@ -7,6 +7,7 @@ import {
   ArrowRight,
   Ban,
   Boxes,
+  CalendarDays,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
@@ -14,6 +15,7 @@ import {
   ClipboardCheck,
   FileCheck2,
   History,
+  Link2,
   Loader2,
   Lock,
   PackagePlus,
@@ -59,8 +61,10 @@ import {
   paymentMethodLabel,
 } from "@/components/admin/sales/SalesBits";
 import CreateSourcingPosDialog from "@/components/admin/sales/CreateSourcingPosDialog";
+import InvoiceDatesDialog, { IssueInvoiceDialog } from "@/components/admin/sales/InvoiceDatesDialog";
+import LinkChallanDialog from "@/components/admin/sales/LinkChallanDialog";
 import ReceivePaymentDialog from "@/components/admin/customers/ReceivePaymentDialog";
-import { daysPastDue, fmtDay, salesOrderReceivable } from "@/lib/customers";
+import { daysPastDue, fmtDay, salesOrderReceivable, today } from "@/lib/customers";
 import { productIdentLine } from "@/lib/admin/products";
 import { cn } from "@/lib/utils";
 import { formatPhone } from "@/lib/phone";
@@ -112,12 +116,16 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
   const [deliverQty, setDeliverQty] = useState<Record<string, number>>({});
   const [deliveredTo, setDeliveredTo] = useState("");
   const [deliverNotes, setDeliverNotes] = useState("");
+  const [deliverDate, setDeliverDate] = useState("");
 
   const [sourcingOpen, setSourcingOpen] = useState(false);
   const [markPaidOpen, setMarkPaidOpen] = useState(false);
   const [receiveOpen, setReceiveOpen] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
   const [returnOpen, setReturnOpen] = useState(false);
+  const [issueOpen, setIssueOpen] = useState(false);
+  const [datesOpen, setDatesOpen] = useState(false);
+  const [linkOpen, setLinkOpen] = useState(false);
 
   // State only set in promise callbacks (react-hooks/set-state-in-effect).
   function load() {
@@ -214,6 +222,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
     setDeliverQty(seed);
     setDeliveredTo(so.customer.company || so.customer.name || "");
     setDeliverNotes("");
+    setDeliverDate(today());
     setDeliverMode(true);
     if (typeof window !== "undefined") window.scrollTo({ top: 0, behavior: "smooth" });
   }
@@ -234,6 +243,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
         items,
         notes: deliverNotes,
         delivered_to: deliveredTo,
+        challan_date: deliverDate || undefined,
         post: true,
       });
       setDeliverMode(false);
@@ -279,6 +289,8 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
   const marginPct = revenue > 0 ? (Number(so.margin_total) / revenue) * 100 : null;
   const canDeliver = !cancelled && held > 0;
   const canSource = !cancelled && unsourced > 0;
+  const canLinkChallan = !cancelled && !!so.invoice_number && delivered < units;
+  const isChallanOnly = so.challan_only && !so.invoice_number;
   const isPaid = so.payment_status === "paid";
   const rec = salesOrderReceivable(so);
   const canReceive = !cancelled && !isPaid && !!rec.customerRef;
@@ -289,7 +301,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
       <PageHeader
         eyebrow={so.customer.company || so.customer.name || "Sales order"}
         title={so.order_number}
-        description={`Created ${fmtDate(so.created_at)}${so.invoice_number ? ` · Invoice ${so.invoice_number}` : ""}.`}
+        description={`Created ${fmtDate(so.created_at)}${so.invoice_number ? ` · Invoice ${so.invoice_number}${so.invoice_date ? ` dated ${fmtDay(so.invoice_date)}` : ""}` : ""}.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {so.locked && (
@@ -318,6 +330,8 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
           </div>
         }
       />
+
+      {isChallanOnly && !cancelled && <ChallanOnlyBanner so={so} />}
 
       {!deliverMode && (
         <StatusCallout
@@ -519,7 +533,15 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
 
         {deliverMode && (
           <div className="px-5 py-4 border-t border-[var(--jmn-line)] space-y-3 bg-[#FAFAFA]">
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <Field label="Challan date">
+                <input
+                  type="date"
+                  value={deliverDate}
+                  onChange={(e) => setDeliverDate(e.target.value)}
+                  className="input"
+                />
+              </Field>
               <Field label="Delivered to">
                 <input
                   value={deliveredTo}
@@ -568,6 +590,17 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
                 if (!ok) return;
                 await run(`challan:${chId}`, () => djangoAdmin.deliveryChallans.cancel(chId), "Challan cancelled");
               }}
+              onUnlink={async (chId, number) => {
+                const ok = await confirm({
+                  title: `Unlink ${number} from the invoice?`,
+                  description: `${number} becomes a challan on its own again, with no invoice. ${so.invoice_number} then shows those goods as not delivered.`,
+                  tone: "danger",
+                  confirmLabel: "Unlink challan",
+                  cancelLabel: "Keep linked",
+                });
+                if (!ok) return;
+                await run(`challan:${chId}`, () => djangoAdmin.deliveryChallans.unlinkInvoice(chId), "Challan unlinked");
+              }}
               onSent={() => load()}
             />
           )}
@@ -606,12 +639,12 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
           {/* ACTIONS */}
           <section className="bg-white border border-[var(--jmn-line)] rounded-lg p-5 space-y-2">
             <h2 className="text-[10px] tracking-[0.3em] uppercase text-gold mb-2">Actions</h2>
-            {!so.invoice_number && !cancelled && (
+            {!so.invoice_number && !cancelled && !isChallanOnly && (
               <div
                 className="px-3 py-2.5 rounded-md bg-amber-50 ring-1 ring-amber-200 text-amber-900"
                 data-testid="challan-only-notice"
               >
-                <p className="text-sm font-medium">Challan only — not invoiced yet</p>
+                <p className="text-sm font-medium">Not invoiced yet</p>
                 <p className="text-[11px] text-amber-900/75 mt-0.5">
                   Goods can be delivered on challans now; issue the invoice when the customer needs it.
                 </p>
@@ -622,18 +655,8 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
                 icon={<FileCheck2 size={14} />}
                 label="Issue invoice"
                 hint="Assigns the number · locks qty & price"
-                busy={busy === "invoice"}
                 primary
-                onClick={async () => {
-                  const ok = await confirm({
-                    title: "Issue the invoice?",
-                    description:
-                      "An invoice number is assigned now. After that, quantities, prices, discounts and the customer can't be changed.",
-                    confirmLabel: "Issue invoice",
-                    cancelLabel: "Not yet",
-                  });
-                  if (ok) await run("invoice", () => djangoAdmin.salesOrders.issueInvoice(so.id), "Invoice issued");
-                }}
+                onClick={() => setIssueOpen(true)}
               />
             )}
             {so.invoice_number && (
@@ -647,7 +670,23 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
                 onSent={() => load()}
               />
             )}
+            {so.invoice_number && !cancelled && (
+              <ActionBtn
+                icon={<CalendarDays size={14} />}
+                label="Change dates"
+                hint={`Invoice ${fmtDay(so.invoice_date)}${so.due_date ? ` · due ${fmtDay(so.due_date)}` : ""}`}
+                onClick={() => setDatesOpen(true)}
+              />
+            )}
             <OrderChallanChips so={so} />
+            {canLinkChallan && (
+              <ActionBtn
+                icon={<Link2 size={14} />}
+                label="Link a challan"
+                hint="Goods already sent on a challan"
+                onClick={() => setLinkOpen(true)}
+              />
+            )}
             {canDeliver && !deliverMode && (
               <ActionBtn
                 icon={<Truck size={14} />}
@@ -772,7 +811,7 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
             <Meta label="Payment" value={<PaymentPill status={so.payment_status} />} />
             <Meta label="Method" value={paymentMethodLabel(so.payment_method)} />
             <Meta label="Invoice" value={so.invoice_number ?? "Not issued"} />
-            {so.invoiced_at && <Meta label="Invoiced" value={fmtDate(so.invoiced_at)} />}
+            {so.invoice_date && <Meta label="Invoice date" value={fmtDay(so.invoice_date)} />}
             {rec.due_date && <Meta label="Due date" value={fmtDay(rec.due_date)} />}
             <Meta label="Amount paid" value={<span className="tabular">{fmtMoney(rec.amount_paid, CCY)}</span>} />
             <Meta
@@ -869,6 +908,30 @@ export default function SalesOrderDetail({ params }: { params: Promise<{ id: str
             setSourcingOpen(false);
             await load();
           }}
+        />
+      )}
+
+      {issueOpen && (
+        <IssueInvoiceDialog orderId={so.id} onClose={() => setIssueOpen(false)} onIssued={setSo} />
+      )}
+
+      {datesOpen && so.invoice_number && (
+        <InvoiceDatesDialog
+          orderId={so.id}
+          invoiceNumber={so.invoice_number}
+          invoiceDate={so.invoice_date}
+          dueDate={so.due_date ?? null}
+          onClose={() => setDatesOpen(false)}
+          onSaved={setSo}
+        />
+      )}
+
+      {linkOpen && so.invoice_number && (
+        <LinkChallanDialog
+          orderId={so.id}
+          invoiceNumber={so.invoice_number}
+          onClose={() => setLinkOpen(false)}
+          onLinked={() => load()}
         />
       )}
 
@@ -1534,6 +1597,29 @@ function CustomerReferenceEdit({
 
 // ─── Challans ───────────────────────────────────────────────────────────────
 
+/** Challan-only booking opened as an order: point back to the challan itself. */
+function ChallanOnlyBanner({ so }: { so: SalesOrderShape }) {
+  const posted = postedChallans(so.challans);
+  return (
+    <div
+      className="mb-6 px-4 py-3 rounded-md ring-1 ring-amber-200 bg-amber-50 text-amber-900 text-sm flex flex-wrap items-center gap-x-4 gap-y-2"
+      data-testid="challan-only-banner"
+    >
+      <p className="min-w-0">
+        <span className="font-medium">This is a challan only.</span> It has no invoice, so it is not in the sales-order
+        list.
+      </p>
+      <span className="flex flex-wrap gap-x-3 gap-y-1">
+        {posted.map((c) => (
+          <Link key={c.id} href={`/admin/challans/${c.id}`} className="font-medium underline underline-offset-2 tabular">
+            Open {c.number}
+          </Link>
+        ))}
+      </span>
+    </div>
+  );
+}
+
 /** Posted challan numbers as chips under the invoice buttons. */
 function OrderChallanChips({ so }: { so: SalesOrderShape }) {
   const posted = postedChallans(so.challans);
@@ -1574,6 +1660,7 @@ function ChallanList({
   onDeliverHeld,
   onManualDeliver,
   onCancel,
+  onUnlink,
   onSent,
 }: {
   so: SalesOrderShape;
@@ -1584,6 +1671,8 @@ function ChallanList({
   /** Opens the per-line deliver mode; undefined while it is already open. */
   onManualDeliver?: () => void;
   onCancel: (id: string, number: string) => void;
+  /** Take the challan off the invoice (posted + invoiced rows only). */
+  onUnlink: (id: string, number: string) => void;
   onSent: () => void;
 }) {
   return (
@@ -1643,9 +1732,12 @@ function ChallanList({
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-baseline gap-x-3">
-                  <p className={cn("font-medium text-navy tabular", c.status === "cancelled" && "line-through opacity-60")}>
+                  <Link
+                    href={`/admin/challans/${c.id}`}
+                    className={cn("font-medium text-navy tabular hover:underline", c.status === "cancelled" && "line-through opacity-60")}
+                  >
                     {c.number}
-                  </p>
+                  </Link>
                   <span
                     className={cn(
                       "text-[10px] tracking-[0.18em] uppercase",
@@ -1654,7 +1746,7 @@ function ChallanList({
                   >
                     {c.status}
                   </span>
-                  <span className="text-xs text-ink/55 tabular">{fmtDate(c.posted_at ?? c.created_at)}</span>
+                  <span className="text-xs text-ink/55 tabular">{fmtDay(c.challan_date || c.posted_at || c.created_at)}</span>
                   {/* Challans belong to this order, so its invoice is theirs. */}
                   {so.invoice_number ? (
                     <span className="text-xs text-ink/65 tabular">
@@ -1689,6 +1781,17 @@ function ChallanList({
                     pdfUrl={(mode) => challanPdfPath(so.id, c.id, mode)}
                     onSent={onSent}
                   />
+                )}
+                {c.status === "posted" && so.invoice_number && (
+                  <button
+                    type="button"
+                    onClick={() => onUnlink(c.id, c.number)}
+                    disabled={busy === `challan:${c.id}`}
+                    aria-label={`Unlink ${c.number} from the invoice`}
+                    className="h-9 px-3 rounded-md text-xs border border-[var(--jmn-line)] text-navy hover:bg-[#FAFAFA] disabled:opacity-50"
+                  >
+                    Unlink
+                  </button>
                 )}
                 {c.status !== "cancelled" && (
                   <button
