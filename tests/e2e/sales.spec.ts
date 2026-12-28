@@ -64,6 +64,8 @@ type SalesOrder = {
   id: string;
   order_number: string;
   invoice_number: string | null;
+  invoice_date: string | null;
+  due_date: string | null;
   locked: boolean;
   fulfilment_status: string;
   status: string;
@@ -226,10 +228,8 @@ test("b. new sales order: 100 of A (80 stock / 20 source), 5 of B, free-text lin
 
   await expect(page.getByText(/108 units · 80 from\s+stock · 28 to source/)).toBeVisible();
   await expect(page.getByRole("checkbox", { name: /Issue invoice now/ })).toBeChecked();
-  // This scenario delivers on two manual challans later: no challan at booking.
-  const challanToggle = page.getByRole("checkbox", { name: /Create delivery challan now/ });
-  await expect(challanToggle).toBeChecked();
-  await challanToggle.uncheck();
+  // No challan at booking unless asked: this scenario delivers on two manual challans later.
+  await expect(page.getByRole("checkbox", { name: /Create delivery challan now/ })).not.toBeChecked();
   // 100×500 + 5×1200 + 3×250
   await expect(page.locator("aside").filter({ hasText: "Grand total" })).toContainText("56,750");
   await expectTableFits(page);
@@ -276,6 +276,29 @@ test("c. detail: invoice number, issue badges, price + qty locked", async ({ pag
   await shot(page, "03-detail-after-create");
   await phoneShot(page, "04-detail-phone");
   expect(errors, errors.join("\n")).toEqual([]);
+});
+
+test("c2. invoice date can be moved to the future after issuing; due date follows", async ({ page }) => {
+  await login(page);
+  await page.goto(`/admin/sales-orders/${soId}`);
+  await page.getByRole("button", { name: /Change dates/ }).click({ timeout: 60_000 });
+  const dialog = page.getByRole("dialog", { name: "Change invoice dates" });
+  const before = await getSo(page.request);
+  const day = 86_400_000;
+  const plus = (iso: string, n: number) => new Date(Date.parse(iso) + n * day).toISOString().slice(0, 10);
+  const target = plus(before.invoice_date!, 10);
+  await dialog.getByLabel("Invoice date").fill(target);
+  await expect(dialog.getByLabel("Due date")).toHaveValue(plus(before.due_date!, 10));
+  await expect(dialog.getByText("This is a future date.")).toBeVisible();
+  await shot(page, "03b-invoice-dates");
+  await dialog.getByRole("button", { name: "Save dates" }).click();
+  await expect(dialog).toBeHidden({ timeout: 20_000 });
+  const after = await getSo(page.request);
+  expect(after).toMatchObject({
+    invoice_number: before.invoice_number,
+    invoice_date: target,
+    due_date: plus(before.due_date!, 10),
+  });
 });
 
 test("d. sourcing queue lists the unsourced lines", async ({ page }) => {
@@ -410,6 +433,7 @@ test("h. sales order: everything held, deliver 80 of A, then the rest", async ({
   await page.getByLabel(`Deliver now: ${PART_B.name}`).fill("0");
   await page.getByLabel(`Deliver now: ${FREE.name}`).fill("0");
   await expect(page.getByText("Delivering 80 units across 1 line")).toBeVisible();
+  await expect(page.getByLabel("Challan date")).toHaveValue(/^\d{4}-\d{2}-\d{2}$/);
   await shot(page, "12-deliver-80");
   await page.getByRole("button", { name: /Post challan/ }).click();
   await expect(page.getByText("Delivery challans (1)")).toBeVisible({ timeout: 20_000 });

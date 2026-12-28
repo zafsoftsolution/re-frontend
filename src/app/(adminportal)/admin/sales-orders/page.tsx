@@ -185,12 +185,20 @@ export default function AdminSalesOrders() {
   const [issueRows, setIssueRows] = useState<{ code: string; rows: SalesOrderListRow[] } | null>(null);
   // Server-side `invoiced` filter (all / invoiced / not invoiced).
   const [invoiced, setInvoiced] = useState<InvoicedFilter>("all");
+  // Challan-only bookings live on the challans page; the server hides them here.
+  const [showChallanOnly, setShowChallanOnly] = useState(false);
+  const challanOnlyQuery = showChallanOnly ? ("yes" as const) : undefined;
   const invoicedQuery = invoiced === "all" ? undefined : invoiced;
 
   // State is only set in promise callbacks (react-hooks/set-state-in-effect).
   function fetchRows() {
     return djangoAdmin.salesOrders
-      .list({ page_size: 200, ordering: "-created_at", invoiced: invoicedQuery })
+      .list({
+        page_size: 200,
+        ordering: "-created_at",
+        invoiced: invoicedQuery,
+        include_challan_only: challanOnlyQuery,
+      })
       .then(
         (data) => {
           setError(null);
@@ -209,12 +217,18 @@ export default function AdminSalesOrders() {
   useEffect(() => {
     fetchRows();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [invoiced]);
+  }, [invoiced, showChallanOnly]);
 
   useEffect(() => {
     if (!issue) return;
     let cancelled = false;
-    djangoAdmin.salesOrders.list({ issue, page_size: 200, ordering: "-created_at", invoiced: invoicedQuery }).then(
+    djangoAdmin.salesOrders.list({
+      issue,
+      page_size: 200,
+      ordering: "-created_at",
+      invoiced: invoicedQuery,
+      include_challan_only: challanOnlyQuery,
+    }).then(
       (data) => {
         if (!cancelled) setIssueRows({ code: issue, rows: Array.isArray(data) ? data : data.results });
       },
@@ -225,7 +239,7 @@ export default function AdminSalesOrders() {
     return () => {
       cancelled = true;
     };
-  }, [issue, invoicedQuery]);
+  }, [issue, invoicedQuery, challanOnlyQuery]);
 
   const tab = TABS.find((t) => t.key === activeTab) ?? TABS[0];
   let filtered: SalesOrderListRow[] = rows ?? [];
@@ -253,7 +267,7 @@ export default function AdminSalesOrders() {
               Refresh
             </button>
             <Link
-              href="/admin/sales-orders/new?type=challan"
+              href="/admin/challans/new"
               className="inline-flex items-center gap-2 h-9 px-3 rounded-md text-sm border border-[var(--jmn-line)] hover:bg-[#FAFAFA]"
             >
               <Truck size={14} />
@@ -335,6 +349,16 @@ export default function AdminSalesOrders() {
           }
           pageSize={20}
           toolbar={
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <label className="inline-flex items-center gap-2 text-xs text-ink/65 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={showChallanOnly}
+                onChange={(e) => setShowChallanOnly(e.target.checked)}
+                className="h-4 w-4"
+              />
+              Show challan-only
+            </label>
             <label className="inline-flex items-center gap-2 text-[11px] tracking-[0.18em] uppercase text-ink/55">
               Invoice
               <select
@@ -348,6 +372,7 @@ export default function AdminSalesOrders() {
                 <option value="no">Not invoiced</option>
               </select>
             </label>
+            </div>
           }
           emptyTitle="No sales orders here."
           emptyDescription="Create one to book a customer order."

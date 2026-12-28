@@ -58,6 +58,16 @@ export function challanPdfPath(orderId: string, challanId: string, mode: DocMode
   return `/inventory/sales-orders/${orderId}/challan-pdf/?challan=${encodeURIComponent(challanId)}&mode=${mode}`;
 }
 
+/** The challan's own page. */
+export function challanHref(challanId: string): string {
+  return `/admin/challans/${challanId}`;
+}
+
+/** API path of an invoice PDF (relative to /api). */
+export function invoicePdfPath(orderId: string, mode: DocMode): string {
+  return `/inventory/sales-orders/${orderId}/invoice-pdf/?mode=${mode}`;
+}
+
 /** Sales-order detail, scrolled to its challans section. */
 export function challanOrderHref(orderId: string): string {
   return `/admin/sales-orders/${orderId}#challans`;
@@ -103,4 +113,70 @@ export function challanItemsSummary(
   const parts = c.items.slice(0, max).map((i) => `${i.product_name} × ${i.quantity}`);
   const more = c.items.length - max;
   return more > 0 ? `${parts.join(", ")} +${more} more` : parts.join(", ");
+}
+
+export interface StockShortfall {
+  key: string;
+  name: string;
+  available: number;
+  quantity: number;
+}
+
+/** Catalogue lines asking for more than the recorded stock. Parts not in the
+ *  catalogue have no stock record, so they are never "short". */
+export function stockShortfalls(
+  lines: ReadonlyArray<{
+    key: string;
+    line_type: "catalog" | "free_text";
+    product_name: string;
+    available: number;
+    quantity: number;
+  }>,
+): StockShortfall[] {
+  return lines
+    .filter((l) => l.line_type === "catalog" && l.quantity > l.available)
+    .map((l) => ({ key: l.key, name: l.product_name, available: Math.max(0, l.available), quantity: l.quantity }));
+}
+
+type Party = Pick<
+  DeliveryChallanShape,
+  "customer_id" | "customer_name" | "customer_company" | "customer_phone"
+>;
+
+/** Identity used to decide whether challans can share one invoice. */
+export function challanPartyKey(c: Party): string {
+  if (c.customer_id) return `id:${c.customer_id}`;
+  const phone = (c.customer_phone ?? "").trim();
+  if (phone) return `phone:${phone}`;
+  return `name:${(c.customer_company || c.customer_name || "").trim().toLowerCase()}`;
+}
+
+/** Posted and not invoiced: can go on a new invoice. */
+export function canInvoiceChallan(
+  c: Pick<DeliveryChallanShape, "status" | "invoiced" | "invoice_number">,
+): boolean {
+  return c.status === "posted" && !isInvoiced(c);
+}
+
+export interface InvoiceMathLine {
+  quantity: number;
+  unit_price: number;
+  discount_pct: number;
+  tax_pct: number;
+}
+
+/** Live totals of the "make an invoice" form (same maths as the server). */
+export function invoiceTotals(
+  lines: readonly InvoiceMathLine[],
+  extra: { discount: number; shipping: number; tax: number },
+): { subtotal: number; total: number } {
+  const cents = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  const subtotal = cents(
+    lines.reduce(
+      (s, l) =>
+        s + cents(l.quantity * l.unit_price * (1 - l.discount_pct / 100) * (1 + l.tax_pct / 100)),
+      0,
+    ),
+  );
+  return { subtotal, total: cents(subtotal - extra.discount + extra.shipping + extra.tax) };
 }
