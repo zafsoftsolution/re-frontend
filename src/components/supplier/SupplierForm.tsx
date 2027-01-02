@@ -123,6 +123,7 @@ export function SupplierForm({ locale, copy, thanks, email, types, honeypot, fil
   return (
     // No noValidate: the browser's own checks also cover visitors without JS.
     <form
+      name="supplier-form"
       ref={formRef}
       action={`/api/supplier-inquiry?lang=${locale}`}
       method="post"

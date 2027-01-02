@@ -71,7 +71,7 @@ export function ContactForm() {
   }
 
   return (
-    <form action="/api/contact" method="post" noValidate onSubmit={handleSubmit(onValid)} className="relative space-y-5">
+    <form name="contact-form" action="/api/contact" method="post" noValidate onSubmit={handleSubmit(onValid)} className="relative space-y-5">
       <input type="hidden" name="locale" value={locale} />
       <div className="grid gap-5 sm:grid-cols-2">
         <FormField id={`${uid}-name`} label={t("field.name")} error={err("name")}>

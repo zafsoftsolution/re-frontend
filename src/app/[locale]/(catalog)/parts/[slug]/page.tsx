@@ -29,6 +29,7 @@ import { PartActionBar } from "@/components/catalog/PartActionBar";
 import { PartsTable } from "@/components/catalog/PartsTable";
 import { countryName, madeIn, madeInLong, publicGrade } from "@/lib/origin";
 import { WhatsAppLink } from "@/components/catalog/WhatsAppLink";
+import { PartViewTracker } from "@/components/site/PartViewTracker";
 
 type Props = PageProps<"/[locale]/parts/[slug]">;
 
@@ -208,6 +209,7 @@ export default async function PartPage({ params }: Props) {
           }),
         ]}
       />
+      <PartViewTracker slug={part.slug} partNumber={part.partNumber} />
       <div className="re-shell pt-1 pb-6 md:py-8">
         <Breadcrumbs items={crumbs} />
 

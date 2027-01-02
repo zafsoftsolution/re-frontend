@@ -149,7 +149,7 @@ export function CheckoutForm({
   );
 
   return (
-    <form onSubmit={handleSubmit(onValid)} noValidate className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
+    <form name="checkout-form" onSubmit={handleSubmit(onValid)} noValidate className="mt-8 grid gap-10 lg:grid-cols-[minmax(0,1fr)_22rem] lg:gap-12">
       <div className="min-w-0 space-y-12">
         <FormSection index="01" id={`${uid}-c`} title={t("contactTitle")}>
           <div className="grid gap-5 sm:grid-cols-2">
