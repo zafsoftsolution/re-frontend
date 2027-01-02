@@ -1,14 +1,16 @@
 /**
- * Analytics events for the public site (GA4 or Google Tag Manager).
+ * Analytics events for the public site (GA4 or Google Tag Manager, and Loyal
+ * Aura Insights, see lib/insights).
  *
  * Does nothing unless <AnalyticsEvents> is mounted, which only happens when an
- * admin has set an id. Two rules keep it honest:
+ * admin has set an id or Insights is on. Two rules keep it honest:
  *  - A click is not a lead. `generate_lead` is sent only after our server
  *    confirmed that the request was stored.
  *  - No personal data. Each event has its own parameter allowlist, every value
  *    is checked, and anything that looks like a phone number or an email is
  *    dropped (the event itself is still sent).
  */
+import { sendToInsights } from "@/lib/insights";
 import { toLatinDigits } from "@/lib/part-number";
 
 export type AnalyticsMode = "ga4" | "gtm";
@@ -128,12 +130,15 @@ export function pageContext(pathname: string): Pick<EventParams, "page_type" | "
 // ─── Sending ─────────────────────────────────────────────────────────────────
 
 type TagWindow = Window & { dataLayer?: unknown[]; gtag?: (...args: unknown[]) => void };
-type Entry = { name: EventName; params: Record<string, string | number>; onceKey?: string };
+type Entry = { name: EventName | "view_part"; params: Record<string, string | number>; onceKey?: string };
 
 const SENT_KEY = "re:analytics-sent";
 const MAX_PENDING = 20;
 let mode: AnalyticsMode | null = null;
 let pending: Entry[] = [];
+/** Insights loads on its own, later than the Google tag, so it has its own wait. */
+let insights: "off" | "waiting" | "ready" = "off";
+let insightsPending: Entry[] = [];
 const sent = new Set<string>();
 
 /** True the first time a key is seen in this tab (survives a refresh). */
@@ -168,6 +173,27 @@ function dispatch({ name, params, onceKey }: Entry) {
   (w.dataLayer ??= []).push({ ...blank, event: name, ...params });
 }
 
+function toInsights(entry: Entry) {
+  if (insights === "ready") sendToInsights(entry.name, entry.params);
+  else if (insightsPending.length < MAX_PENDING) insightsPending.push(entry);
+}
+
+/** Called by <AnalyticsEvents> when Insights is on: first `false`, then `true` once its script has loaded. */
+export function enableInsights(loaded: boolean) {
+  if (insights === "ready") return;
+  insights = loaded ? "ready" : "waiting";
+  if (!loaded) return;
+  const queued = insightsPending;
+  insightsPending = [];
+  queued.forEach(toInsights);
+}
+
+/** A part page was opened. Insights only: GA4 and GTM already have the page view. */
+export function trackPartView(slug: string, partNumber: string) {
+  if (typeof window === "undefined") return;
+  toInsights({ name: "view_part", params: safeParams("add_to_quote", { product_slug: slug, part_number: partNumber }) });
+}
+
 /**
  * Called by <AnalyticsEvents> once the tag's init script has run. Events from
  * components whose effects ran earlier in the same page load were held in
@@ -183,6 +209,7 @@ export function enableAnalytics(next: AnalyticsMode) {
 function send(name: EventName, params: EventParams, onceKey?: string) {
   if (typeof window === "undefined") return;
   const entry = { name, params: safeParams(name, { ...pageContext(window.location.pathname), ...params }), onceKey };
+  toInsights(entry);
   if (mode) dispatch(entry);
   else if (pending.length < MAX_PENDING) pending.push(entry);
 }

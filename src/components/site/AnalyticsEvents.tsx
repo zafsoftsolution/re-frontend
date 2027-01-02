@@ -1,19 +1,20 @@
 "use client";
 
 import { useEffect } from "react";
-import { clickEvent, enableAnalytics, leadFromLanding, track, trackLead, type AnalyticsMode } from "@/lib/analytics";
+import { clickEvent, enableAnalytics, enableInsights, leadFromLanding, track, trackLead, type AnalyticsMode } from "@/lib/analytics";
+import { onInsightsReady } from "@/lib/insights";
 
 /** The landing check belongs to the document, not to this mount (a language switch remounts the layout). */
 let landingChecked = false;
 
 /**
- * Mounted by <Analytics> only when a tag id is set, and after the tag itself so
+ * Mounted by <Analytics> only when a tag id is set or Insights is on, and after the tag itself so
  * its init script has already run. One listener covers every tel: and WhatsApp
  * link, so those links can stay server-rendered.
  */
-export function AnalyticsEvents({ mode }: { mode: AnalyticsMode }) {
+export function AnalyticsEvents({ mode, insights = false }: { mode?: AnalyticsMode; insights?: boolean }) {
   useEffect(() => {
-    enableAnalytics(mode);
+    if (mode) enableAnalytics(mode);
 
     if (!landingChecked) {
       landingChecked = true;
@@ -35,6 +36,12 @@ export function AnalyticsEvents({ mode }: { mode: AnalyticsMode }) {
       document.removeEventListener("auxclick", onClick, true);
     };
   }, [mode]);
+
+  useEffect(() => {
+    if (!insights) return;
+    enableInsights(false);
+    return onInsightsReady(() => enableInsights(true));
+  }, [insights]);
 
   return null;
 }

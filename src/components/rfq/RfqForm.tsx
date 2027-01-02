@@ -234,6 +234,7 @@ export function RfqForm({ whatsapp }: { whatsapp: string }) {
 
   return (
     <form
+      name="quote-form"
       action="/api/rfq"
       method="post"
       encType="multipart/form-data"
@@ -440,7 +441,7 @@ export function RfqForm({ whatsapp }: { whatsapp: string }) {
             </div>
           </div>
           {files.length > 0 && (
-            <ul className="mt-3 divide-y divide-re-steel-200 border-y border-re-steel-200" aria-live="polite">
+            <ul className="mt-3 divide-y divide-re-steel-200 border-y border-re-steel-200" aria-live="polite" data-ins-mask>
               {files.map((f, i) => {
                 const Icon = fileIcon(f.name);
                 const bad = fileErrors.find((e) => e.name === f.name);

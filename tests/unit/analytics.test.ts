@@ -117,6 +117,47 @@ describe("sending", () => {
   });
 });
 
+describe("Loyal Aura Insights", () => {
+  const ecommerce = () => ({ productViewed: vi.fn(), cartItemAdded: vi.fn(), searchPerformed: vi.fn() });
+
+  it("holds events until the script has loaded, and sends only names it accepts", async () => {
+    const { a, w } = await load("/search");
+    const e = ecommerce();
+    a.trackPartView("rotary-hook", "B1109");
+    a.enableInsights(false);
+    a.track("search", { search_term: "B1109", result_count: 2 });
+    a.track("whatsapp_click");
+    a.trackLead("quote", { reference: "RFQ-2026-0001" });
+    Object.assign(w, { LoyalAuraInsights: { ecommerce: e } });
+    a.enableInsights(true);
+    a.track("add_to_quote", { product_slug: "rotary-hook", part_number: "B1109", item_count: 3 });
+    a.track("add_to_quote", { item_count: 1 });
+    expect(e.productViewed.mock.calls).toEqual([[{ product_id: "rotary-hook", sku: "B1109" }]]);
+    expect(e.searchPerformed.mock.calls).toEqual([[{ query: "b1109", results_count: 2 }]]);
+    expect(e.cartItemAdded.mock.calls).toEqual([[{ product_id: "rotary-hook", sku: "B1109", quantity: 3 }]]);
+    expect(w.dataLayer).toBeUndefined();
+  });
+
+  it("never passes on a search that looks like a phone number", async () => {
+    const { a, w } = await load("/search");
+    const e = ecommerce();
+    Object.assign(w, { LoyalAuraInsights: { ecommerce: e } });
+    a.enableInsights(true);
+    a.track("search", { search_term: "01711-123456", result_count: 0 });
+    expect(e.searchPerformed).not.toHaveBeenCalled();
+  });
+
+  it("loads only in a build for the live site", async () => {
+    const { insightsEnabled } = await import("@/lib/insights");
+    vi.stubEnv("NODE_ENV", "production");
+    vi.stubEnv("NEXT_PUBLIC_DJANGO_BACKEND", "http://127.0.0.1:8020");
+    expect(insightsEnabled()).toBe(false);
+    vi.stubEnv("NEXT_PUBLIC_DJANGO_BACKEND", "https://api.rakibenterprise-bd.com/");
+    expect(insightsEnabled()).toBe(true);
+    vi.unstubAllEnvs();
+  });
+});
+
 describe("clicks", () => {
   it("knows phone and WhatsApp links", () => {
     expect(clickEvent("tel:+8801711123456")).toBe("phone_click");
